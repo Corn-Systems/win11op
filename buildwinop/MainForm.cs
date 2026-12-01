@@ -891,6 +891,10 @@ namespace Win11Optimizer
                     restartExplorer();
             };
 
+            // Drops the "God Mode" (All Tasks) folder on the desktop — every Control Panel setting in one list
+            var godModeBtn = new flatButton("🛠 God Mode", theme.surface2) { Size = new Size(Dpi.S(110), Dpi.S(26)), ForeColor = theme.textSec };
+            godModeBtn.Click += (s, e) => onGodModeClicked();
+
             // Amber badge listing exactly what's waiting on a reboot / Explorer
             // restart after a run — click it for the full tweak list.
             _rebootBadge = new Label
@@ -935,13 +939,14 @@ namespace Win11Optimizer
                 importBtn.Location   = new Point(r - Dpi.S(750), y);
                 logToggle.Location   = new Point(r - Dpi.S(76), Dpi.S(12));
                 explorerBtn.Location = new Point(r - Dpi.S(76) - Dpi.S(6) - explorerBtn.Width, Dpi.S(12));
-                _progOuter.Width     = Math.Max(Dpi.S(200), r - Dpi.S(96) - Dpi.S(6) - explorerBtn.Width);
+                godModeBtn.Location  = new Point(explorerBtn.Left - Dpi.S(6) - godModeBtn.Width, Dpi.S(12));
+                _progOuter.Width     = Math.Max(Dpi.S(200), r - Dpi.S(96) - Dpi.S(12) - explorerBtn.Width - godModeBtn.Width);
             };
 
             _bottomBar.Controls.AddRange(new Control[]
             {
                 _progOuter, _statusLabel, _selCountLabel, _rebootBadge, _restoreChk,
-                _undoBtn, clearBtn, exportBtn, importBtn, _runBtn, logToggle, explorerBtn
+                _undoBtn, clearBtn, exportBtn, importBtn, _runBtn, logToggle, explorerBtn, godModeBtn
             });
         }
 
@@ -1290,6 +1295,34 @@ namespace Win11Optimizer
             appendLog("⟳ Explorer restarted.");
             _pendingExplorer.Clear();
             refreshRebootBadge();
+        }
+
+        // Creates the God Mode folder on the desktop, or opens the one that's already there
+        private void onGodModeClicked()
+        {
+            string existing = godMode.findExisting();
+            if (existing != null)
+            {
+                if (MessageBox.Show("God Mode is already on your desktop.\n\nOpen it now?",
+                        "God Mode", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    proc.open(existing);
+                return;
+            }
+
+            string path = godMode.create(out string err);
+            if (path == null)
+            {
+                appendLog($"✘ God Mode folder couldn't be created: {err}");
+                setStatus("✘ God Mode folder couldn't be created — see log", theme.danger);
+                return;
+            }
+
+            appendLog($"🛠 God Mode folder created: {path}");
+            setStatus("✔ God Mode added to your desktop", theme.success);
+            if (MessageBox.Show("God Mode is on your desktop — every Control Panel setting in one list.\n\n" +
+                    "Delete the folder any time to remove it.\n\nOpen it now?",
+                    "God Mode", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                proc.open(path);
         }
 
         private void refreshRebootBadge()

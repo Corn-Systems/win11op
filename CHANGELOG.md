@@ -5,6 +5,13 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased]
+
+### ✨ Added
+- **🛠 God Mode button** (bottom bar, next to Restart Explorer). Creates the `GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}` folder on your desktop: the hidden All Tasks view with every Control Panel setting in one list. If it's already on the desktop, the button offers to open it. Nothing is written to the registry; delete the folder to remove it.
+
+---
+
 ## [1.5.2] - 2026-11-27
 
 A bug-fix and DPI pass. No tweak writes different values than before; what changed is how the app tracks, reports and reverts them.
