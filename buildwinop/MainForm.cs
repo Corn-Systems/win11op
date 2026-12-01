@@ -598,7 +598,9 @@ namespace Win11Optimizer
                 && e.tweakKey is not ("Perf_PowerPlan" or "Perf_Hibernate" or "Perf_MemCompression" or
                     "Perf_PowerThrottle" or "Perf_TimerRes" or "Resp_PlatformTick" or "Resp_VerboseStatus" or
                     "Adv_DynamicTick" or "Game_GPUPower" or "Game_HAGS" or
-                    "Priv_SmartScreen" or "Priv_OneDrive" or "Resp_ThisPC" or "Resp_TaskbarClean" or "Sec_ShowExt")
+                    "Priv_SmartScreen" or "Priv_OneDrive" or "Resp_ThisPC" or "Resp_TaskbarClean" or "Sec_ShowExt" or
+                    "Resp_ClockSeconds" or "Resp_LastActiveClick" or "Resp_NoLockScreen" or "Resp_SettingsHome" or
+                    "Resp_ContextCleanup" or "Resp_HideGallery" or "Resp_FolderType")
                 && (e.category != "Laptop" || laptopTiers.of(e.tweakKey) is > 0 && laptopTiers.of(e.tweakKey) <= maxTier);
 
             string noBattery = "Laptop — note: no battery detected, the battery-only settings won't do anything on this PC";
@@ -626,7 +628,7 @@ namespace Win11Optimizer
                         "Priv_AdvertisingId" or "Priv_BingStart" or "Priv_ChatIcon" or
                         "Priv_Feedback" or "Priv_AppTracking" or "Priv_Recall" or
                         "Perf_StartupDelay" or "Perf_VisualFX" or "Priv_CloudContent" or
-                        "Resp_NagScreens" or "Priv_SearchCloud",
+                        "Resp_NagScreens" or "Priv_SearchCloud" or "Priv_ClickToDo",
                     "Minimal — safe UI & privacy tweaks only", theme.textSec),
                 // Light: only the near-invisible battery tweaks — no privacy/responsiveness extras
                 "LaptopLight" => (e => e.category == "Laptop" && laptopTiers.of(e.tweakKey) is > 0 and <= 1,

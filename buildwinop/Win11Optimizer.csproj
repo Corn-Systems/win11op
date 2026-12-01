@@ -43,7 +43,7 @@
     <!-- Suppress satellite resource assemblies for unused cultures -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
-    <!-- Don't include the .NET apphost stub separately -->
+    <!-- Don't pack native libraries into the self-extract bundle (this app ships none, so publish is still one exe) -->
     <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
 
   </PropertyGroup>

@@ -7,8 +7,5 @@ installer_output/
 .vs/
 .vscode/
 desktop.ini
-tweaks_backup.json
-applied_tweaks.json
-last_version.txt
-changelog.json
-crash.log
+# App state (backups, applied list, logs) lives in Data\ next to the exe
+Data/

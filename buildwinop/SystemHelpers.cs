@@ -10,7 +10,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 
 namespace Win11Optimizer
 {
@@ -190,6 +189,7 @@ namespace Win11Optimizer
             "Resp_SuggestedContent", "Priv_ChatIcon", "Priv_BingStart", "Priv_CloudContent",
             "Perf_Widgets", "Resp_ClassicContext", "Resp_EndTask", "Lap_Transparency", "Lap_SearchHighlights",
             "Priv_RecentFiles", "Priv_SearchCloud", "Resp_NagScreens", "Resp_ThisPC", "Resp_TaskbarClean", "Sec_ShowExt",
+            "Resp_ClockSeconds", "Resp_LastActiveClick", "Resp_ContextCleanup", "Resp_HideGallery", "Resp_FolderType",
         };
 
         public static (List<string> reboot, List<string> explorer) split(IEnumerable<tweakEntry> entries)

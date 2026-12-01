@@ -65,6 +65,23 @@ namespace Win11Optimizer
         internal const string edgePolicy       = lmPol + @"\Edge";
         internal const string dwmKey           = lm + @"\SOFTWARE\Microsoft\Windows\Dwm";
         internal const string netClassKey      = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}";
+        internal const string windowsAiPolicy  = lmPol + @"\Windows\WindowsAI";
+        internal const string paintPolicy      = lmCv + @"\Policies\Paint";
+        internal const string notepadPolicy    = lm + @"\SOFTWARE\Policies\WindowsNotepad";
+        internal const string lockScreenPolicy = lmPol + @"\Windows\Personalization";
+        internal const string explorerPolicy   = lmCv + @"\Policies\Explorer";
+        internal const string blockedShellExt  = cuCv + @"\Shell Extensions\Blocked";
+        private  const string galleryClsid     = @"Software\Classes\CLSID\{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}";
+        internal const string galleryKey       = cu + @"\" + galleryClsid;
+        internal const string allFoldersShell  = cu + @"\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags\AllFolders\Shell";
+        internal const string pinnedToTree     = "System.IsPinnedToNameSpaceTree";
+
+        // Context-menu handlers removed by Resp_ContextCleanup: Ask Copilot, Edit with Clipchamp, Edit with Paint, Edit with Notepad
+        internal static readonly string[] blockedMenuClsids =
+        {
+            "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}", "{8BCF599D-B158-450F-B4C2-430932F2AF2F}",
+            "{2430F218-B743-4FD6-97BF-5C76541B4AE9}", "{CA6CC9F1-867A-481E-951E-A28C5E4F01EA}",
+        };
         internal const string powerPlanUltimate = "e9a42b02-d5df-448d-aa00-03f14749eb61", powerPlanHigh = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
 
         // ── BACKUP / RESTORE ──────────────────────────────────────────────
@@ -883,6 +900,31 @@ namespace Win11Optimizer
             sz(gpuPrefKey, "DirectXUserGlobalSettings", next, "Optimizations for windowed games");
         }
 
+        // ── SETTINGS HOME PAGE ────────────────────────────────────────────
+        // SettingsPageVisibility is one policy string ("hide:a;b" or "showonly:a;b") shared by every
+        // hidden Settings page — merge "home" into an existing hide: list instead of overwriting it.
+        private const string settingsVisibility = "SettingsPageVisibility";
+
+        internal static bool hidesSettingsHome(string value) =>
+            value != null && value.StartsWith("hide:", StringComparison.OrdinalIgnoreCase)
+            && value[5..].Split(';').Any(p => same(p.Trim(), "home"));
+
+        private static void applySettingsHome()
+        {
+            const string friendly = "Skip the Settings Home page";
+            string cur = (Registry.GetValue(explorerPolicy, settingsVisibility, null) as string ?? "").Trim();
+            if (hidesSettingsHome(cur)) { report(friendly); return; }
+            if (cur.StartsWith("showonly:", StringComparison.OrdinalIgnoreCase))
+            {
+                report(friendly, false, "Settings is already limited by a showonly: policy — left unchanged");
+                return;
+            }
+            string next = cur.StartsWith("hide:", StringComparison.OrdinalIgnoreCase) && cur.Length > 5
+                ? cur.TrimEnd(';') + ";home"
+                : "hide:home";
+            sz(explorerPolicy, settingsVisibility, next, friendly);
+        }
+
         // ── HOSTS BLOCK LIST ──────────────────────────────────────────────
         private static readonly string[] telemetryHosts =
         {
@@ -1078,6 +1120,17 @@ namespace Win11Optimizer
                     if (did("Resp_ClassicContext"))
                         try { Registry.CurrentUser.DeleteSubKeyTree(classicMenuClsid, throwOnMissingSubKey: false); report("Restore Windows 11 context menu"); }
                         catch (Exception ex) { report("Restore Windows 11 context menu", false, ex.Message); }
+                    // The registry restore above removed our value; drop the per-user Gallery key too if that left it
+                    // empty, so it can't shadow the machine-wide registration under HKCR.
+                    if (did("Resp_HideGallery"))
+                        try
+                        {
+                            bool empty;
+                            using (var k = Registry.CurrentUser.OpenSubKey(galleryClsid))
+                                empty = k != null && k.ValueCount == 0 && k.SubKeyCount == 0;
+                            if (empty) Registry.CurrentUser.DeleteSubKey(galleryClsid, throwOnMissingSubKey: false);
+                        }
+                        catch (Exception ex) { report("Remove empty Gallery key", false, ex.Message); }
                     break;
                 case "Gaming":
                     if (did("Game_NvidiaTelemetry"))
@@ -1298,7 +1351,7 @@ namespace Win11Optimizer
                 case "Priv_Feedback":       dw(cuSw + @"\Siuf\Rules", "NumberOfSIUFInPeriod", 0, "Disable feedback requests"); break;
                 case "Priv_ChatIcon":       dw(explorerAdvanced, "TaskbarMn", 0, "Disable Chat/Teams icon"); break;
                 case "Priv_Recall":
-                    dw(lmPol + @"\Windows\WindowsAI", "DisableAIDataAnalysis", 1, "Disable Windows Recall (machine)");
+                    dw(windowsAiPolicy, "DisableAIDataAnalysis", 1, "Disable Windows Recall (machine)");
                     dw(cuPol + @"\WindowsAI", "DisableAIDataAnalysis", 1, "Disable Windows Recall (user)"); break;
                 case "Priv_CloudContent":
                     // Disables Spotlight suggestions, lock screen ads, "fun facts", and app suggestions
@@ -1322,6 +1375,14 @@ namespace Win11Optimizer
                 case "Priv_Copilot":
                     dw(lmPol + @"\Windows\WindowsCopilot", "TurnOffWindowsCopilot", 1, "Disable Windows Copilot (machine)");
                     dw(cuPol + @"\WindowsCopilot", "TurnOffWindowsCopilot", 1, "Disable Windows Copilot (user)"); break;
+                case "Priv_ClickToDo":
+                    dw(windowsAiPolicy, "DisableClickToDo", 1, "Disable Click to Do (machine)");
+                    dw(cuPol + @"\WindowsAI", "DisableClickToDo", 1, "Disable Click to Do (user)"); break;
+                case "Priv_PaintAI":
+                    dw(paintPolicy, "DisableCocreator",      1, "Disable Cocreator in Paint");
+                    dw(paintPolicy, "DisableGenerativeFill", 1, "Disable Generative Fill in Paint");
+                    dw(paintPolicy, "DisableImageCreator",   1, "Disable Image Creator in Paint"); break;
+                case "Priv_NotepadAI":      dw(notepadPolicy, "DisableAIFeatures", 1, "Disable AI features in Notepad"); break;
                 case "Priv_HostsBlock":     applyHostsBlockList(); break;
                 case "Priv_TailoredExp":
                     dw(cuCv + @"\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, "Disable tailored experiences");
@@ -1400,6 +1461,15 @@ namespace Win11Optimizer
                     dw(explorerAdvanced, "ShowTaskViewButton", 0, "Hide Task View button"); break;
                 case "Resp_ClassicContext": sz(classicMenuKey, "", "", "Classic right-click menu"); break;
                 case "Resp_EndTask":        dw(explorerAdvanced + @"\TaskbarDeveloperSettings", "TaskbarEndTask", 1, "Add End Task to taskbar menu"); break;
+                case "Resp_ClockSeconds":   dw(explorerAdvanced, "ShowSecondsInSystemClock", 1, "Show seconds in the taskbar clock"); break;
+                case "Resp_LastActiveClick": dw(explorerAdvanced, "LastActiveClick", 1, "Taskbar click opens last active window"); break;
+                case "Resp_NoLockScreen":   dw(lockScreenPolicy, "NoLockScreen", 1, "Skip the lock screen"); break;
+                case "Resp_SettingsHome":   applySettingsHome(); break;
+                case "Resp_ContextCleanup":
+                    foreach (var clsid in blockedMenuClsids) sz(blockedShellExt, clsid, "", "Block context-menu handler " + clsid);
+                    break;
+                case "Resp_HideGallery":    dw(galleryKey, pinnedToTree, 0, "Hide Gallery in File Explorer"); break;
+                case "Resp_FolderType":     sz(allFoldersShell, "FolderType", "NotSpecified", "Generic folder layout (no folder-type sniffing)"); break;
 
                 // ── GAMING ────────────────────────────────────────────
                 case "Game_HAGS":           dw(ctl + @"\GraphicsDrivers", "HwSchMode", 2, "Enable HAGS"); break;

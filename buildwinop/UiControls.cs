@@ -24,8 +24,7 @@ namespace Win11Optimizer
     {
         public flatButton(string text, Color bg)
         {
-            // Dark text on gold, light text on dark surfaces. (This used to test for the old lime
-            // accent, so gold buttons fell through to light text, a border and a computed hover.)
+            // Dark text on gold, light text on dark surfaces
             bool accent = bg.ToArgb() == theme.accent.ToArgb();
             Text      = text;
             BackColor = bg;

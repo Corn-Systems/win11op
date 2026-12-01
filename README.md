@@ -44,6 +44,9 @@ On launch the app silently checks GitHub Releases; if a newer version exists, a 
 ### ⚠ Smart Reboot Tracking
 Every tweak is tagged with what it actually needs to take effect: nothing, an Explorer restart, or a full reboot. After a run the app tells you exactly which tweaks are waiting on what (amber badge in the bottom bar — click for the list), only prompts for a reboot when one is genuinely required, and offers a one-click **⟳ Restart Explorer** for shell-level tweaks like visual effects and menu delay.
 
+### 🛠 God Mode
+One click in the bottom bar drops the `GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}` folder on your desktop: Windows' hidden All Tasks view, with every Control Panel setting in one searchable list. If it's already there, the button opens it. Nothing touches the registry; delete the folder to remove it.
+
 
 ### 🔧 Driver Cleanup
 Scans the Windows Driver Store (`pnputil /enum-drivers`) and cross-references every published driver package against the drivers actually bound to a device right now. Packages that are currently in use are locked and can't be selected; unused/orphaned packages (old GPU driver versions left behind by updates, drivers for devices you no longer own, etc.) can be selected and removed in a batch, with an estimated space freed before you confirm.
@@ -66,8 +69,8 @@ One-click presets to quickly select tweaks for common configurations:
 | 🎮 Gaming PC | Recommended + all Gaming + all Network tweaks + Fast Startup off. Leaves out DNS-over-HTTPS (it changes your DNS provider, which has nothing to do with gaming) |
 | 🔒 Privacy | Recommended + every Privacy tweak, except OneDrive sync (a workflow decision, not a privacy default) |
 | 🛡 Security | Recommended + every Security tweak. Never includes *Disable SmartScreen* or the telemetry hosts block — a security preset shouldn't weaken Windows or trip Defender |
-| 🪶 Minimal | Conservative subset: menu/shutdown timings, tips and suggestions, nag screens, advertising ID, Bing and cloud search, and a few more |
-| 💻 Laptop ▾ | Opens a tier menu — **Light** (invisible battery tweaks only), **Balanced** (Recommended + Privacy/Responsiveness/Security + the everyday battery set, excludes tweaks that cost battery), or **Max battery** (Balanced + dimmer screen, passive cooling, no background Store apps). Cosmetic and security-trading tweaks (SmartScreen off, OneDrive off, taskbar/Explorer layout, file extensions) are never part of it |
+| 🪶 Minimal | Conservative subset: menu/shutdown timings, tips and suggestions, nag screens, advertising ID, Bing and cloud search, Recall and Click to Do, and a few more |
+| 💻 Laptop ▾ | Opens a tier menu — **Light** (invisible battery tweaks only), **Balanced** (Recommended + Privacy/Responsiveness/Security + the everyday battery set, excludes tweaks that cost battery), or **Max battery** (Balanced + dimmer screen, passive cooling, no background Store apps). Cosmetic and security-trading tweaks (SmartScreen off, OneDrive off, taskbar/Explorer/lock-screen/Settings layout, seconds in the clock, file extensions) are never part of it |
 | 🧹 Clean Install | Bloatware + Privacy + a security baseline (Defender, NetBIOS, LLMNR, RDP, Remote Assistance, firewall, PUA protection, PowerShell 2.0, file extensions) + tidy-up (nag screens, no forced restarts, Explorer opens to This PC, clean taskbar, Reserved Storage). Never includes *Disable SmartScreen* |
 | 🔬 Dev Machine | Performance + Responsiveness + Network + advanced CPU tweaks, keeps Search and Hibernate. Leaves out DNS-over-HTTPS (breaks VPN / split-DNS), Reserved Storage and the taskbar cleanup |
 | ☢ Nuclear | Everything except Bloatware, Advanced & Laptop |
@@ -124,6 +127,9 @@ One-click presets to quickly select tweaks for common configurations:
 | Disable Chat / Teams Taskbar Icon | Removes the Teams/Chat icon from the taskbar |
 | Disable Windows Recall | Kills the AI screenshot feature on Copilot+ PCs (no-op otherwise) |
 | Disable Windows Copilot | Blocks Copilot from launching system-wide via policy |
+| Disable Click to Do | Turns off the Copilot+ on-screen AI actions overlay (no-op on other PCs) |
+| Disable AI in Paint | Removes Cocreator, Generative Fill and Image Creator via Microsoft's Paint policies |
+| Disable AI in Notepad | Removes the Copilot writing tools (Rewrite, Summarize, Write) via the Notepad policy |
 | Disable Cloud Content & Delivery Manager | Kills Spotlight lock screen ads, silent app installs, OEM app promotions, and Start suggestions |
 | Block Telemetry Hosts | Adds 35 Microsoft telemetry domains to the hosts file (`0.0.0.0`) |
 | Disable Tailored Experiences | Stops diagnostic data being used for personalised tips & ads |
@@ -156,6 +162,13 @@ One-click presets to quickly select tweaks for common configurations:
 | No Automatic Restart While Signed In | Updates install, but Windows won't reboot you while you're working |
 | File Explorer Opens to This PC | Starts in your drives instead of Quick Access |
 | Clean Taskbar (No Search Box / Task View) | Hides the taskbar search box and Task View button |
+| Show Seconds in the Taskbar Clock | Adds seconds to the tray clock (costs a little battery) |
+| Taskbar Click Opens Last Active Window | Clicking a grouped app jumps to the window you used last instead of showing thumbnails |
+| Skip the Lock Screen | Straight to the sign-in prompt; your password/PIN is still required. Not guaranteed on Home/Pro |
+| Skip the Settings Home Page | Settings opens on System; merges with any pages you already hide via policy |
+| Clean Up the Right-Click Menu | Removes Ask Copilot, Edit with Clipchamp, Edit with Paint and Edit with Notepad |
+| Hide Gallery in File Explorer | Removes Gallery from the navigation pane |
+| Faster Folder Browsing | Stops Explorer sniffing folder contents to choose a Pictures/Music layout; big folders open faster |
 
 ### 🎮 Gaming
 | Tweak | What It Does |

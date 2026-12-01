@@ -9,6 +9,16 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### ✨ Added
 - **🛠 God Mode button** (bottom bar, next to Restart Explorer). Creates the `GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}` folder on your desktop: the hidden All Tasks view with every Control Panel setting in one list. If it's already on the desktop, the button offers to open it. Nothing is written to the registry; delete the folder to remove it.
+- **10 new tweaks**, all registry-based, detected live and covered by Undo:
+  - *Privacy (AI, on in Recommended):* **Disable Click to Do**, **Disable AI in Paint** (Cocreator, Generative Fill, Image Creator), **Disable AI in Notepad** (Rewrite / Summarize / Write). Click to Do is also in Minimal.
+  - *Responsiveness, taskbar & Settings:* **Show Seconds in the Taskbar Clock**, **Taskbar Click Opens Last Active Window**, **Skip the Lock Screen**, **Skip the Settings Home Page** (adds `home` to an existing `SettingsPageVisibility` hide list instead of overwriting it).
+  - *Responsiveness, File Explorer:* **Clean Up the Right-Click Menu** (Ask Copilot, Edit with Clipchamp / Paint / Notepad), **Hide Gallery**, **Faster Folder Browsing** (`FolderType = NotSpecified`).
+  - The taskbar, Explorer, lock-screen and Settings tweaks are left out of the Laptop presets, like the other layout tweaks.
+
+### 🧹 Cleanup
+- Removed an unused `using` (`SystemHelpers.cs`) and a stale comment about the old lime accent (`UiControls.cs`).
+- `.gitignore`: replaced the pre-1.4.2 loose state-file names with `Data/`, where the app has kept its state since 1.4.2.
+- Fixed a wrong comment on `IncludeNativeLibrariesForSelfExtract` in the `.csproj` and the out-of-date build instructions at the top of the `.iss` (they now point to `build-release.cmd`).
 
 ---
 

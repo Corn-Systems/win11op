@@ -522,6 +522,52 @@ namespace Win11Optimizer
                 "Removes three rarely-used preinstalled apps",
                 "Runs Remove-AppxPackage for *MixedReality.Portal*, *DevHome*, *PowerAutomateDesktop* (user + provisioned)\n⚠ Cannot be undone — reinstall from Microsoft Store if needed."),
 
+            // ── AI FEATURES IN INBOX APPS ──────────────────────────────────────────
+            e("Privacy","👆",true,"Priv_ClickToDo",
+                "Disable Click to Do",
+                "Turns off the Copilot+ screen-analysis overlay (Win + click)",
+                "Sets DisableClickToDo = 1 in both machine and user WindowsAI policy keys\nClick to Do reads whatever is on screen to suggest AI actions. Copilot+ PCs only — a harmless no-op anywhere else."),
+            e("Privacy","🎨",true,"Priv_PaintAI",
+                "Disable AI in Paint",
+                "Removes Cocreator, Generative Fill and Image Creator from Paint",
+                "Sets DisableCocreator, DisableGenerativeFill, DisableImageCreator = 1 in HKLM\\...\\CurrentVersion\\Policies\\Paint\nMicrosoft's own Paint policies (Windows 11 22H2 and later). Takes effect the next time Paint opens."),
+            e("Privacy","📝",true,"Priv_NotepadAI",
+                "Disable AI in Notepad",
+                "Removes the Copilot writing tools (Rewrite, Summarize, Write) from Notepad",
+                "Sets DisableAIFeatures = 1 in HKLM\\SOFTWARE\\Policies\\WindowsNotepad\nThe policy from Microsoft's Notepad admin template. Needs Notepad 11.2503 or later; takes effect the next time Notepad opens."),
+
+            // ── TASKBAR, LOCK SCREEN & SETTINGS ────────────────────────────────────
+            e("Responsiveness","🕒",false,"Resp_ClockSeconds",
+                "Show Seconds in the Taskbar Clock",
+                "Adds seconds to the system tray clock",
+                "Sets ShowSecondsInSystemClock = 1 in Explorer\\Advanced\nSame as Settings → Personalization → Taskbar → Taskbar behaviors (Windows 11 22H2 and later). Redraws the clock every second, so it costs a little battery. Needs an Explorer restart."),
+            e("Responsiveness","🖱",false,"Resp_LastActiveClick",
+                "Taskbar Click Opens Last Active Window",
+                "Clicking a grouped taskbar app jumps straight to the window you used last",
+                "Sets LastActiveClick = 1 in Explorer\\Advanced\nWithout it, clicking an app with several windows open shows the thumbnail strip and waits for a second click. Needs an Explorer restart."),
+            e("Responsiveness","🌄",false,"Resp_NoLockScreen",
+                "Skip the Lock Screen",
+                "Goes straight to the sign-in prompt — no picture screen to swipe away first",
+                "Sets NoLockScreen = 1 in HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Personalization\nYour password / PIN / Windows Hello is still required. Officially honoured on Enterprise and Education; works on most Pro and Home installs, but Microsoft doesn't guarantee it there."),
+            e("Responsiveness","⚙",false,"Resp_SettingsHome",
+                "Skip the Settings Home Page",
+                "Settings opens on System instead of the Home page of cards and promotions",
+                "Adds home to SettingsPageVisibility (hide:home) in HKLM\\...\\CurrentVersion\\Policies\\Explorer\nAny pages you already hide with that policy stay hidden. Takes effect the next time Settings opens."),
+
+            // ── FILE EXPLORER ──────────────────────────────────────────────────────
+            e("Responsiveness","✂",false,"Resp_ContextCleanup",
+                "Clean Up the Right-Click Menu",
+                "Removes Ask Copilot, Edit with Clipchamp, Edit with Paint and Edit with Notepad",
+                "Adds the four shell-extension CLSIDs to HKCU\\...\\Shell Extensions\\Blocked\nThe apps themselves are untouched; only their context-menu entries go. Needs an Explorer restart."),
+            e("Responsiveness","🏞",false,"Resp_HideGallery",
+                "Hide Gallery in File Explorer",
+                "Removes the Gallery entry from the Explorer navigation pane",
+                "Sets System.IsPinnedToNameSpaceTree = 0 on the Gallery CLSID {e88865ea-0e1c-4e20-9aa6-edcd0212c87c} (HKCU)\nYour Pictures folder is unaffected. Undo deletes the key. Needs an Explorer restart."),
+            e("Responsiveness","📂",false,"Resp_FolderType",
+                "Faster Folder Browsing (No Folder-Type Sniffing)",
+                "Stops Explorer scanning folder contents to pick a Pictures / Music / Documents layout",
+                "Sets FolderType = NotSpecified in HKCU\\...\\Shell\\Bags\\AllFolders\\Shell\nLarge folders open faster because Explorer no longer inspects every file first. Folders get the generic details layout; ones you've already customised keep their view. Needs an Explorer restart."),
+
             // ── LAPTOP (battery life) ──────────────────────────────────────────────
             // Power-plan tweaks change only the ON BATTERY (DC) side of the active plan —
             // plugged-in performance is untouched. All are undoable.

@@ -4,14 +4,12 @@
 ; Builds a proper Setup.exe alongside the existing portable single-file exe.
 ; Requires Inno Setup 6+: https://jrsoftware.org/isinfo.php
 ;
-; USAGE:
-;   1. Publish the portable build first (from the project root):
-;        dotnet publish -c Release -r win-x64 --self-contained true ^
-;          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true ^
-;          -o .\publish
-;   2. Compile this script:
-;        ISCC.exe Win11Optimizer.iss
-;   3. Output: installer_output\Win11Optimizer-Setup.exe
+; USAGE: run build-release.cmd in the repo root. It publishes the portable exe to
+; publish\ (the .csproj already sets single-file / self-contained / win-x64) and then
+; compiles this script. By hand, from this folder:
+;   1. dotnet publish Win11Optimizer.csproj -c Release -o publish
+;   2. ISCC.exe Win11Optimizer.iss
+;   Output: installer_output\Win11Optimizer-Setup.exe
 ; ─────────────────────────────────────────────────────────────────────────
 
 #define MyAppName "Win11 Optimizer"
