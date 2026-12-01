@@ -1,34 +1,33 @@
-# ⚡ Win11 Optimizer
+# Win11 Optimizer
 
-> A clean, open-source Windows 10/11 optimizer built in C# / WinForms.  
-> Drop it on a fresh Windows install, run it once as Administrator, and apply exactly the tweaks you want — with full per-tweak undo support.
+An open-source Windows 10/11 optimizer written in C# and WinForms. Run it as Administrator on a fresh install (or an old one), pick the tweaks you want, and undo any of them later.
 
-**Version:** `1.5.2`  
+**Version:** `1.5.3`  
 **Platform:** Windows 10 / 11 (64-bit)  
-**Runtime:** Self-contained — no .NET install required  
+**Runtime:** Self-contained, so you don't need .NET installed  
 **License:** MIT
 
 ---
 
 ## Features
 
-### 🔍 Live System State Detection
-Win11 Optimizer scans your system on startup and automatically detects tweaks that are already applied — even ones you configured manually before ever running the app. Detected tweaks show a purple **applied** indicator so you know what's already done before running anything.
+### Live system state detection
+On startup the app checks which tweaks are already in place, including ones you set by hand before you ever ran it. Those tiles get a purple **applied** marker, so you can see what's done before you run anything.
 
-### 💾 Per-Tweak Applied State Persistence
-Applied state is tracked at the individual tweak level and remembered across app restarts via `applied_tweaks.json`. Returning after a reboot shows exactly which tweaks were already run.
+### Applied state is remembered
+The app keeps track of which tweaks it applied, one by one, in `applied_tweaks.json`. After a reboot you can still see exactly what was run.
 
-### 📦 Tweak Profiles (Export & Import)
-Save your current tweak selection to a `.w11profile` file and load it on any machine. Profiles include a name, creation timestamp, and version — the importer reports how many tweaks matched when loading a profile from an older version.
+### Tweak profiles
+Save your current selection to a `.w11profile` file and load it on another PC. A profile stores a name, the date it was made and the app version. When you load one from an older version, the app tells you how many of its tweaks still matched.
 
-### 🚀 Startup Manager
-A dedicated tab to view, enable, disable, and delete startup entries from both the registry and startup folders.
+### Startup Manager
+A tab for viewing, enabling, disabling and deleting startup entries from the registry and the startup folders.
 
-### 🛠 Services Manager
-A curated list of genuinely optional Windows services — telemetry (DiagTrack, WAP Push), legacy leftovers (Fax, Retail Demo, WMP Network Sharing), Xbox services, and more — each with a plain-English description of what breaks if you disable it. Disabling records the service's original startup type to `services_backup.json`, so **Restore** puts back exactly what the machine had, not a guess. Protected or in-use services report the failure instead of silently pretending.
+### Services Manager
+A short list of Windows services that are safe to turn off: telemetry (DiagTrack, WAP Push), old leftovers (Fax, Retail Demo, WMP Network Sharing), Xbox services and a few more. Each one says in plain English what stops working if you disable it. The original startup type is saved to `services_backup.json`, so **Restore** puts back what the PC actually had. If a service is protected or in use, you get an error instead of a fake success.
 
-### 💻 Headless CLI Mode
-Apply a profile on a fresh install without ever opening the GUI — pairs perfectly with CornDownloader for one-command machine setup:
+### Command-line mode
+Apply a profile without opening the window. Handy with CornDownloader for setting up a new PC in one go:
 
 ```
 Win11Optimizer.exe --apply gaming.w11profile [--silent] [--no-restore-point]
@@ -36,327 +35,315 @@ Win11Optimizer.exe --list-tweaks
 Win11Optimizer.exe --help
 ```
 
-Output goes to the console you launched from and to `cli_run.log`. Exit codes: `0` all succeeded, `1` some tweaks failed, `2` bad usage/input. Run from an elevated prompt.
+Output goes to the console and to `cli_run.log`. Exit codes: `0` everything worked, `1` some tweaks failed, `2` bad arguments or input. Run it from an elevated prompt.
 
-### ⬆ Update Notifications
-On launch the app silently checks GitHub Releases; if a newer version exists, a gold badge appears in the top bar linking straight to the release. Works alongside the existing What's New dialog — no nagging, no auto-download.
+### Update notifications
+At launch the app quietly checks GitHub Releases. If there's a newer version, a gold badge in the top bar links to it. It never downloads anything on its own and doesn't nag.
 
-### ⚠ Smart Reboot Tracking
-Every tweak is tagged with what it actually needs to take effect: nothing, an Explorer restart, or a full reboot. After a run the app tells you exactly which tweaks are waiting on what (amber badge in the bottom bar — click for the list), only prompts for a reboot when one is genuinely required, and offers a one-click **⟳ Restart Explorer** for shell-level tweaks like visual effects and menu delay.
+### Reboot tracking
+Each tweak knows what it needs to take effect: nothing, an Explorer restart or a full reboot. After a run, an amber badge in the bottom bar shows what's waiting on what (click it for the list). You're only asked to reboot when something really needs it, and shell tweaks like visual effects or menu delay just need the **⟳ Restart Explorer** button.
 
-### 🛠 God Mode
-One click in the bottom bar drops the `GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}` folder on your desktop: Windows' hidden All Tasks view, with every Control Panel setting in one searchable list. If it's already there, the button opens it. Nothing touches the registry; delete the folder to remove it.
+### God Mode
+The **🛠 God Mode** button in the bottom bar puts a `GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}` folder on your desktop. It's the hidden All Tasks view in Windows: every Control Panel setting in one list you can search. If the folder is already there, the button opens it. It doesn't touch the registry, and you can delete the folder whenever you want.
 
+### Driver Cleanup
+Lists the packages in the Windows Driver Store (`pnputil /enum-drivers`) and checks each one against the drivers your devices are using right now. Packages in use are locked. Unused ones, like old GPU drivers left behind by updates or drivers for hardware you no longer have, can be removed in a batch. You see roughly how much space you'll get back before you confirm.
 
-### 🔧 Driver Cleanup
-Scans the Windows Driver Store (`pnputil /enum-drivers`) and cross-references every published driver package against the drivers actually bound to a device right now. Packages that are currently in use are locked and can't be selected; unused/orphaned packages (old GPU driver versions left behind by updates, drivers for devices you no longer own, etc.) can be selected and removed in a batch, with an estimated space freed before you confirm.
+### Disk Cleanup
+Covers the places the built-in Disk Cleanup tool skips or hides:
 
-### 🧹 Disk Cleanup
-A thorough cleanup pass across the categories the built-in Disk Cleanup tool misses or hides: Windows Update cache, Delivery Optimization cache, temp files, DirectX shader cache, WER/crash dumps, thumbnail cache, browser caches (Chrome / Edge / Firefox — caches only, cookies and passwords untouched), the Component Store (WinSxS via DISM `StartComponentCleanup` — often frees multiple GB), prefetch files, the Recycle Bin, `Windows.old`, and Application/System event logs. Each category is scanned for reclaimable space before you pick what to clean, and is flagged **Safe** or **Caution** — Caution items (Recycle Bin, `Windows.old`, Prefetch, Event Logs) are off by default. The "freed" number reported after cleaning is measured for real (before/after), not estimated — locked files that got skipped no longer inflate it.
+- Windows Update cache and Delivery Optimization cache
+- Temp files, DirectX shader cache, thumbnail cache
+- Error reports and crash dumps
+- Browser caches for Chrome, Edge and Firefox (caches only; cookies and passwords aren't touched)
+- The Component Store (WinSxS, via DISM `StartComponentCleanup`), which often frees several GB
+- Prefetch, the Recycle Bin, `Windows.old`, and the Application/System event logs
 
-### 🆕 What's New Dialog
-Win11 Optimizer detects version changes on launch and offers to open the release notes on GitHub, so you always know what changed.
+Each category is scanned first so you can see how much space it would free, and it's marked **Safe** or **Caution**. Caution items (Recycle Bin, `Windows.old`, Prefetch, event logs) start unchecked. The amount freed is measured before and after, so files that were locked and skipped don't count.
 
-### ↩ Per-Tweak Undo
-Every registry change is backed up before being applied. The **↩ Undo Selected** button in the bottom bar fully restores any category to its pre-tweak state. Backups persist across app restarts via `tweaks_backup.json`.
+### What's New
+When the app has been updated, it offers to open the release notes on GitHub.
 
-### ⭐ Presets
-One-click presets to quickly select tweaks for common configurations:
+### Undo
+Every registry value is backed up before it's changed. **↩ Undo Selected** in the bottom bar puts a category back the way it was. Backups are kept in `tweaks_backup.json`, so Undo still works after you close the app.
 
-| Preset | Description |
-|--------|-------------|
-| ⭐ Recommended | Safe default-on tweaks only. Disabling SmartScreen, blocking app camera access and blocking location are **no longer** default-on — they're opt-in |
-| 🎮 Gaming PC | Recommended + all Gaming + all Network tweaks + Fast Startup off. Leaves out DNS-over-HTTPS (it changes your DNS provider, which has nothing to do with gaming) |
-| 🔒 Privacy | Recommended + every Privacy tweak, except OneDrive sync (a workflow decision, not a privacy default) |
-| 🛡 Security | Recommended + every Security tweak. Never includes *Disable SmartScreen* or the telemetry hosts block — a security preset shouldn't weaken Windows or trip Defender |
-| 🪶 Minimal | Conservative subset: menu/shutdown timings, tips and suggestions, nag screens, advertising ID, Bing and cloud search, Recall and Click to Do, and a few more |
-| 💻 Laptop ▾ | Opens a tier menu — **Light** (invisible battery tweaks only), **Balanced** (Recommended + Privacy/Responsiveness/Security + the everyday battery set, excludes tweaks that cost battery), or **Max battery** (Balanced + dimmer screen, passive cooling, no background Store apps). Cosmetic and security-trading tweaks (SmartScreen off, OneDrive off, taskbar/Explorer/lock-screen/Settings layout, seconds in the clock, file extensions) are never part of it |
-| 🧹 Clean Install | Bloatware + Privacy + a security baseline (Defender, NetBIOS, LLMNR, RDP, Remote Assistance, firewall, PUA protection, PowerShell 2.0, file extensions) + tidy-up (nag screens, no forced restarts, Explorer opens to This PC, clean taskbar, Reserved Storage). Never includes *Disable SmartScreen* |
-| 🔬 Dev Machine | Performance + Responsiveness + Network + advanced CPU tweaks, keeps Search and Hibernate. Leaves out DNS-over-HTTPS (breaks VPN / split-DNS), Reserved Storage and the taskbar cleanup |
-| ☢ Nuclear | Everything except Bloatware, Advanced & Laptop |
+### Presets
+Presets select a set of tweaks for you in one click:
 
---------|-------------|
-| ⭐ Recommended | Safe default-on tweaks only |
-| 🎮 Gaming PC | Recommended + Gaming + Network |
-| 🔒 Privacy | Recommended + all Privacy tweaks |
-| 🛡 Security | Recommended + all Security tweaks |
-| 🪶 Minimal | Conservative subset of safe tweaks |
-| 💻 Laptop ▾ | Opens a tier menu — **Light** (invisible battery tweaks only), **Balanced** (Recommended + Privacy/Responsiveness/Security + the everyday battery set, excludes tweaks that cost battery), or **Max battery** (Balanced + dimmer screen, passive cooling, no background Store apps) |
-| 🧹 Clean Install | Bloatware + Privacy + security baseline |
-| 🔬 Dev Machine | Performance + Network + advanced CPU tweaks |
-| ☢ Nuclear | Everything except Bloatware, Advanced & Laptop |
+| Preset | What it selects |
+|--------|-----------------|
+| Recommended | The safe tweaks that are on by default. Disabling SmartScreen and blocking camera or location access are opt-in, not part of this |
+| Gaming PC | Recommended, plus all Gaming and Network tweaks, plus Fast Startup off. Leaves out DNS over HTTPS, since changing your DNS provider has nothing to do with gaming |
+| Privacy | Recommended plus every Privacy tweak, except OneDrive sync (that's a workflow choice, not a privacy default) |
+| Security | Recommended plus every Security tweak. Never turns off SmartScreen or adds the telemetry hosts block, because a security preset shouldn't weaken Windows or set off Defender |
+| Minimal | A careful subset: menu and shutdown timings, tips and suggestions, nag screens, advertising ID, Bing and cloud search, Recall, Click to Do and a few more |
+| Laptop ▾ | Opens a menu with three levels. **Light** is battery tweaks you won't notice. **Balanced** adds Recommended, Privacy, Responsiveness and Security, skipping anything that costs battery. **Max battery** adds a dimmer screen, passive cooling and no background Store apps. Cosmetic tweaks and ones that lower security (SmartScreen off, OneDrive off, taskbar, Explorer, lock screen and Settings layout, seconds in the clock, file extensions) are never included |
+| Clean Install | Bloatware and Privacy, a security baseline (Defender, NetBIOS, LLMNR, RDP, Remote Assistance, firewall, PUA protection, PowerShell 2.0, file extensions) and some tidying (nag screens, no forced restarts, Explorer opens to This PC, clean taskbar, Reserved Storage). Never turns off SmartScreen |
+| Dev Machine | Performance, Responsiveness, Network and the advanced CPU tweaks, but keeps Search and Hibernate. Leaves out DNS over HTTPS (it breaks VPNs and split DNS), Reserved Storage and the taskbar cleanup |
+| Nuclear | Everything except Bloatware, Advanced and Laptop |
 
 ---
 
-## Tweak Categories
+## Tweaks
 
-### ⚡ Performance
-| Tweak | What It Does |
-|-------|-------------|
-| Maximum Performance Power Plan | Activates the Ultimate Performance plan (High Performance where Windows doesn't offer it) |
-| Disable Power Throttling | Prevents Windows throttling background CPU usage |
-| Disable SysMain (Superfetch) | Stops RAM preloading — negligible benefit on SSDs |
-| Disable Windows Search Indexer | Removes background disk I/O from search indexing |
-| Remove Startup Delay | Eliminates the artificial Explorer startup pause |
-| Visual Effects: Best Performance | Turns off animations, shadows, and fancy rendering |
-| Disable NTFS Last-Access Timestamps | Reduces filesystem writes on every file read |
-| Disable 8.3 Filenames | Removes legacy short filename generation on NTFS |
-| Disable Hibernation | Frees several GB of disk space, speeds shutdown |
-| Disable Memory Compression | Reduces CPU overhead; also disables page combining |
-| Global 1ms Timer Resolution | Lets 1ms timer requests apply system-wide again (Win11 22H2+) |
-| Disable Widgets Board | Removes Widgets and its background WebView processes |
-| Disable Fast Startup | Makes *Shut down* a real cold boot — clears stale driver and device state. Off by default |
-| Disable Reserved Storage | Gives back the ~7 GB Windows keeps in reserve for updates. Off by default; takes effect after a restart |
+### Performance
+| Tweak | What it does |
+|-------|--------------|
+| Maximum Performance Power Plan | Switches to Ultimate Performance (High Performance if Windows doesn't offer it) |
+| Disable Power Throttling | Stops Windows throttling background CPU use |
+| Disable SysMain (Superfetch) | Stops apps being preloaded into RAM. Makes little difference on an SSD |
+| Disable Windows Search Indexer | No more background disk activity from indexing |
+| Remove Startup Delay | Removes the delay Explorer adds before starting startup apps |
+| Visual Effects: Best Performance | Turns off animations, shadows and other effects |
+| Disable NTFS Last-Access Timestamps | Fewer disk writes every time a file is read |
+| Disable 8.3 Filenames | Stops NTFS making old-style short filenames |
+| Disable Hibernation | Frees several GB of disk space and speeds up shutdown |
+| Disable Memory Compression | Less CPU work when RAM is full. Also turns off page combining |
+| Global 1ms Timer Resolution | Lets 1ms timer requests apply to the whole system again (Win11 22H2+) |
+| Disable Widgets Board | Removes Widgets and the WebView processes behind it |
+| Disable Fast Startup | Makes *Shut down* a real cold boot, which clears stuck driver and device state. Off by default |
+| Disable Reserved Storage | Gives back the ~7 GB Windows keeps aside for updates. Off by default, applies after a restart |
 
-### 🔒 Privacy & Telemetry
-| Tweak | What It Does |
-|-------|-------------|
-| Disable Telemetry | Blocks Microsoft data collection at the registry level |
-| Disable DiagTrack Service | Stops Connected User Experiences & related telemetry services |
-| Disable Advertising ID | Prevents apps from accessing your ad tracking ID |
-| Disable Bing in Start Menu | Removes web search results from the Start search bar |
+### Privacy & Telemetry
+| Tweak | What it does |
+|-------|--------------|
+| Disable Telemetry | Blocks Microsoft data collection in the registry |
+| Disable DiagTrack Service | Stops Connected User Experiences and the related telemetry services |
+| Disable Advertising ID | Apps can't read your ad tracking ID |
+| Disable Bing in Start Menu | No web results in Start search |
 | Disable Cortana Consent | Turns off Cortana data collection |
-| Disable Activity Feed | Stops Windows logging app and file activity history |
-| Disable Location Tracking | Blocks apps from accessing your physical location |
-| Block App Camera Access | Prevents UWP apps from using the webcam by default |
-| Disable Windows Error Reporting | Stops crash dumps and disables the WER upload queue task |
-| Disable SmartScreen (Explorer) | Removes SmartScreen cloud checks in File Explorer |
-| Disable Scheduled Telemetry Tasks | Kills CEIP, AppraiserV2, DiskDiag, DiagnosticInvoker, push notification, and WindowsUpdate app auto-update tasks |
-| Disable App Launch Tracking | Stops Windows logging which apps you open and when |
-| Disable Feedback Requests | Prevents Windows asking you to rate features |
+| Disable Activity Feed | Windows stops logging your app and file history |
+| Disable Location Tracking | Apps can't see your location |
+| Block App Camera Access | Store apps can't use the webcam by default |
+| Disable Windows Error Reporting | No crash dumps, and the WER upload task is turned off |
+| Disable SmartScreen (Explorer) | Removes SmartScreen's cloud checks in File Explorer |
+| Disable Scheduled Telemetry Tasks | Turns off the CEIP, AppraiserV2, DiskDiag, DiagnosticInvoker, push notification and app auto-update tasks |
+| Disable App Launch Tracking | Windows stops logging which apps you open and when |
+| Disable Feedback Requests | Windows stops asking you to rate features |
 | Disable Chat / Teams Taskbar Icon | Removes the Teams/Chat icon from the taskbar |
-| Disable Windows Recall | Kills the AI screenshot feature on Copilot+ PCs (no-op otherwise) |
-| Disable Windows Copilot | Blocks Copilot from launching system-wide via policy |
-| Disable Click to Do | Turns off the Copilot+ on-screen AI actions overlay (no-op on other PCs) |
-| Disable AI in Paint | Removes Cocreator, Generative Fill and Image Creator via Microsoft's Paint policies |
-| Disable AI in Notepad | Removes the Copilot writing tools (Rewrite, Summarize, Write) via the Notepad policy |
-| Disable Cloud Content & Delivery Manager | Kills Spotlight lock screen ads, silent app installs, OEM app promotions, and Start suggestions |
+| Disable Windows Recall | Turns off the AI screenshot feature on Copilot+ PCs (does nothing on other PCs) |
+| Disable Windows Copilot | Blocks Copilot from opening, through policy |
+| Disable Click to Do | Turns off the Copilot+ overlay that suggests AI actions for what's on screen (does nothing on other PCs) |
+| Disable AI in Paint | Removes Cocreator, Generative Fill and Image Creator, using Microsoft's Paint policies |
+| Disable AI in Notepad | Removes the Copilot writing tools (Rewrite, Summarize, Write), using the Notepad policy |
+| Disable Cloud Content & Delivery Manager | Stops Spotlight lock screen ads, silent app installs, OEM app promotions and Start suggestions |
 | Block Telemetry Hosts | Adds 35 Microsoft telemetry domains to the hosts file (`0.0.0.0`) |
-| Disable Tailored Experiences | Stops diagnostic data being used for personalised tips & ads |
-| Disable Inking & Typing Data Collection | Stops Windows harvesting typed/inked text for a personal dictionary |
-| Disable App-Compat Telemetry & Steps Recorder | Application inventory, Steps Recorder and CEIP policy switches |
-| Disable Cloud Search & Search History | Search stops querying your Microsoft/work account and remembering searches |
-| Disable Online Speech Recognition | Keeps voice clips off Microsoft's servers (breaks cloud voice typing, Win+H) |
-| Disable Clipboard Sync | Stops the clipboard syncing across devices; Win+V history stays local |
-| Disable Edge Telemetry & Recommendations | Edge usage reporting, shopping assistant, sidebar, recommendations (Edge will say it's "managed by your organization") |
-| Block App Diagnostics & Call History Access | Store apps can't read other apps' diagnostics, call history or tasks |
-| Hide Recent Files & Frequent Folders | Quick Access and Start stop listing what you opened |
-| Disable OneDrive File Sync | Stops syncing and hides OneDrive; files already on disk stay put. Off by default |
+| Disable Tailored Experiences | Your diagnostic data isn't used for personalised tips and ads |
+| Disable Inking & Typing Data Collection | Windows stops collecting what you type and write to build a personal dictionary |
+| Disable App-Compat Telemetry & Steps Recorder | Turns off app inventory, Steps Recorder and CEIP through policy |
+| Disable Cloud Search & Search History | Search stops looking in your Microsoft or work account and stops remembering what you searched |
+| Disable Online Speech Recognition | Voice clips aren't sent to Microsoft (cloud voice typing and Win+H stop working) |
+| Disable Clipboard Sync | The clipboard stops syncing to your other devices. Win+V history still works on this PC |
+| Disable Edge Telemetry & Recommendations | Turns off Edge usage reporting, the shopping assistant, the sidebar and recommendations. Edge will say it's "managed by your organization" |
+| Block App Diagnostics & Call History Access | Store apps can't read other apps' diagnostics, your call history or your tasks |
+| Hide Recent Files & Frequent Folders | Quick Access and Start stop showing what you opened recently |
+| Disable OneDrive File Sync | Stops syncing and hides OneDrive. Files already on your PC stay where they are. Off by default |
 
-> **Off by default:** *Disable SmartScreen*, *Block App Camera Access* and *Disable Location Tracking* are no longer part of Recommended — they trade security or functionality (Store camera/location apps) for privacy, so they're opt-in. They're still included in the Privacy preset (SmartScreen only in Privacy and Nuclear).
+> **Off by default:** *Disable SmartScreen*, *Block App Camera Access* and *Disable Location Tracking* aren't part of Recommended, because they give up some security or break Store apps that need the camera or location. The Privacy preset still includes them (SmartScreen only in Privacy and Nuclear).
 
-### 🖥 Responsiveness
-| Tweak | What It Does |
-|-------|-------------|
-| Instant Menu Show | Sets menu open delay to 0ms |
-| Fast App Kill Timeout | Reduces wait before force-killing frozen apps |
-| Fast Service Kill Timeout | Cuts shutdown wait for slow-stopping services |
-| Auto End Tasks on Shutdown | Automatically kills hung apps instead of prompting |
-| Platform Tick (High-Res Timer) | Forces constant-rate platform tick + disables HPET override |
-| Disable Windows Tips | Stops "Did you know..." popups and suggestions |
-| Disable Suggested Content | Removes suggestions from Start and the Settings app |
-| Classic Right-Click Menu | Restores the full Windows 10 context menu — no more "Show more options" |
-| Add 'End Task' to Taskbar | Right-click a taskbar app → End task (Win11 23H2+) |
-| Verbose Boot/Shutdown Status | Shows real service names during boot/shutdown instead of a spinner |
-| Disable Nag Screens & Explorer Ads | No "finish setting up your device" prompts, sync-provider ads in Explorer, or Start account notifications |
-| No Automatic Restart While Signed In | Updates install, but Windows won't reboot you while you're working |
-| File Explorer Opens to This PC | Starts in your drives instead of Quick Access |
-| Clean Taskbar (No Search Box / Task View) | Hides the taskbar search box and Task View button |
-| Show Seconds in the Taskbar Clock | Adds seconds to the tray clock (costs a little battery) |
-| Taskbar Click Opens Last Active Window | Clicking a grouped app jumps to the window you used last instead of showing thumbnails |
-| Skip the Lock Screen | Straight to the sign-in prompt; your password/PIN is still required. Not guaranteed on Home/Pro |
-| Skip the Settings Home Page | Settings opens on System; merges with any pages you already hide via policy |
+### Responsiveness
+| Tweak | What it does |
+|-------|--------------|
+| Instant Menu Show | Menus open with no delay (0 ms) |
+| Fast App Kill Timeout | Shorter wait before frozen apps are force-closed |
+| Fast Service Kill Timeout | Shorter wait at shutdown for slow services |
+| Auto End Tasks on Shutdown | Hung apps are closed at shutdown instead of asking you |
+| Platform Tick (High-Res Timer) | Forces a constant-rate platform tick and turns off the HPET override |
+| Disable Windows Tips | No more "Did you know..." pop-ups and suggestions |
+| Disable Suggested Content | Removes suggestions from Start and from Settings |
+| Classic Right-Click Menu | Brings back the full Windows 10 context menu, so there's no "Show more options" |
+| Add 'End Task' to Taskbar | Right-click an app on the taskbar and choose End task (Win11 23H2+) |
+| Verbose Boot/Shutdown Status | Shows what Windows is doing during boot and shutdown instead of a spinner |
+| Disable Nag Screens & Explorer Ads | No "finish setting up your device" screens, sync-provider ads in Explorer or account notifications in Start |
+| No Automatic Restart While Signed In | Updates still install, but Windows won't restart while you're signed in |
+| File Explorer Opens to This PC | Opens on your drives instead of Quick Access |
+| Clean Taskbar (No Search Box / Task View) | Hides the search box and the Task View button |
+| Show Seconds in the Taskbar Clock | Adds seconds to the clock (uses a little more battery) |
+| Taskbar Click Opens Last Active Window | Clicking an app with several windows open goes straight to the one you used last instead of showing thumbnails |
+| Skip the Lock Screen | Goes straight to the sign-in screen. You still need your password or PIN. Not guaranteed to work on Home or Pro |
+| Skip the Settings Home Page | Settings opens on System. Any pages you already hide through policy stay hidden |
 | Clean Up the Right-Click Menu | Removes Ask Copilot, Edit with Clipchamp, Edit with Paint and Edit with Notepad |
-| Hide Gallery in File Explorer | Removes Gallery from the navigation pane |
-| Faster Folder Browsing | Stops Explorer sniffing folder contents to choose a Pictures/Music layout; big folders open faster |
+| Hide Gallery in File Explorer | Removes Gallery from the left-hand pane |
+| Faster Folder Browsing | Explorer stops scanning a folder's files to pick a Pictures or Music layout, so big folders open faster |
 
-### 🎮 Gaming
-| Tweak | What It Does |
-|-------|-------------|
-| Enable HAGS | Hardware-Accelerated GPU Scheduling — reduces GPU latency |
-| Enable Game Mode | Tells Windows to prioritize foreground game processes |
-| Disable Mouse Acceleration | Removes pointer precision for 1:1 raw mouse input |
-| CPU Foreground Priority Boost | Increases CPU time slice for the active window/game |
-| Disable Game DVR / Capture | Turns off Xbox Game Bar background recording, the controller shortcut and the startup panel (also stops the `ms-gamingoverlay` pop-up after removing the Xbox apps) |
-| Disable Fullscreen Optimisations | Forces exclusive fullscreen for lower input latency |
-| GPU Power: Prefer Maximum Performance | Sets D3D power policy to never downclock the GPU; also keeps the display on while plugged in (the old timeout is saved and restored by Undo) |
-| Disable NVIDIA Telemetry Services | Stops NvTelemetryContainer & NvDisplayContainerLS |
-| Disable Sticky / Filter Keys Hotkeys | Stops the 5×Shift popup interrupting games |
-| Optimizations for Windowed Games | Borderless/windowed games present with the lower-latency flip model |
-| Desktop Latency Power Settings (Plugged In) | USB selective suspend and PCIe link power management off while plugged in — battery untouched |
+### Gaming
+| Tweak | What it does |
+|-------|--------------|
+| Enable HAGS | Turns on hardware-accelerated GPU scheduling, which can lower GPU latency |
+| Enable Game Mode | Windows gives priority to the game in the foreground |
+| Disable Mouse Acceleration | Turns off Enhance pointer precision for 1:1 mouse movement |
+| CPU Foreground Priority Boost | Gives the active window more CPU time |
+| Disable Game DVR / Capture | Turns off Game Bar background recording, the controller shortcut and the startup panel. Also stops the `ms-gamingoverlay` pop-up you get after removing the Xbox apps |
+| Disable Fullscreen Optimisations | Forces exclusive fullscreen for lower input lag |
+| GPU Power: Prefer Maximum Performance | Stops the GPU downclocking, and keeps the display on while plugged in (Undo puts your old timeout back) |
+| Disable NVIDIA Telemetry Services | Stops NvTelemetryContainer and NvDisplayContainerLS |
+| Disable Sticky / Filter Keys Hotkeys | Pressing Shift five times no longer pops up a dialog mid-game |
+| Optimizations for Windowed Games | Borderless and windowed games use the flip presentation model, which has lower latency |
+| Desktop Latency Power Settings (Plugged In) | Turns off USB selective suspend and PCIe link power saving while plugged in. Battery settings aren't touched |
 
-### 🌐 Network
-| Tweak | What It Does |
-|-------|-------------|
-| Disable Nagle's Algorithm | Reduces TCP packet buffering — lowers game ping |
-| Enable Receive-Side Scaling | Spreads network processing across CPU cores |
-| TCP Auto-Tuning: Normal | Enables adaptive TCP receive buffer scaling |
-| Disable Network Throttling Index | Removes multimedia network rate caps |
-| Max Multimedia Responsiveness | `SystemResponsiveness = 0` + tunes MMCSS Games & Pro Audio task priorities |
-| Disable Large Send Offload (LSO) | Disables LSO v2 on all physical adapters — reduces NIC-driver jitter |
-| Reduce TCP TIME_WAIT Delay | Cuts TIME_WAIT hold from 240s to 30s — frees ports faster |
-| DNS over HTTPS (Cloudflare 1.1.1.1) | Enables DoH **and** points every connected physical adapter at 1.1.1.1 / 1.0.0.1 (their previous DNS is saved for Undo). Adapters already using a local DNS proxy such as Cloudflare WARP are skipped |
-| Disable Delivery Optimization P2P | Stops Windows seeding updates to other PCs over your connection |
-| Network Adapter: No Power Saving | Stops Windows powering the NIC down and disables Energy-Efficient Ethernet where the driver has it (restart needed) |
+### Network
+| Tweak | What it does |
+|-------|--------------|
+| Disable Nagle's Algorithm | Less TCP packet buffering, which can lower ping in games |
+| Enable Receive-Side Scaling | Spreads network work across CPU cores |
+| TCP Auto-Tuning: Normal | Lets Windows size the TCP receive buffer automatically |
+| Disable Network Throttling Index | Removes the network rate cap Windows applies during media playback |
+| Max Multimedia Responsiveness | Sets `SystemResponsiveness = 0` and raises the MMCSS priority for Games and Pro Audio |
+| Disable Large Send Offload (LSO) | Turns off LSO v2 on physical adapters to cut NIC-driver jitter |
+| Reduce TCP TIME_WAIT Delay | Lowers TIME_WAIT from 240 s to 30 s so ports free up sooner |
+| DNS over HTTPS (Cloudflare 1.1.1.1) | Turns on DoH **and** sets every connected physical adapter to 1.1.1.1 / 1.0.0.1. Each adapter's old DNS is saved for Undo. Adapters already using a local DNS proxy like Cloudflare WARP are skipped |
+| Disable Delivery Optimization P2P | Windows stops uploading updates to other PCs over your connection |
+| Network Adapter: No Power Saving | Windows stops powering the network adapter down, and Energy-Efficient Ethernet is turned off where the driver supports it (needs a restart) |
 
-### 🗑 Bloatware Removal
-Removes pre-installed Microsoft and third-party UWP packages from both user and provisioned scopes, including: Bing News & Weather, Zune Music/Video, Solitaire Collection, Windows Maps, Phone Link, Clipchamp, Xbox apps & overlays, third-party ad tiles (LinkedIn, Disney, Spotify, TikTok, Instagram, Facebook, Candy Crush, Netflix, Prime Video, Duolingo, Hulu, Pandora, Twitter, Adobe Express), Office Hub & OneNote, 3D Viewer & Print 3D, the Copilot app, Cortana, Get Help / Tips / Feedback Hub, New Outlook & Mail and Calendar, and Mixed Reality Portal / Dev Home / Power Automate.
+### Bloatware removal
+Removes preinstalled Microsoft and third-party Store apps for your user and for new users: Bing News & Weather, Groove Music and Movies & TV, Solitaire Collection, Maps, Phone Link, Clipchamp, the Xbox apps and overlays, third-party ad tiles (LinkedIn, Disney, Spotify, TikTok, Instagram, Facebook, Candy Crush, Netflix, Prime Video, Duolingo, Hulu, Pandora, Twitter, Adobe Express), Office Hub and OneNote, 3D Viewer and Print 3D, the Copilot app, Cortana, Get Help / Tips / Feedback Hub, New Outlook and Mail and Calendar, and Mixed Reality Portal / Dev Home / Power Automate.
 
-> ⚠ Bloatware removal cannot be undone — removed apps must be reinstalled from the Microsoft Store.
+> ⚠ App removal can't be undone. You'd have to reinstall them from the Microsoft Store.
 
-### 🔐 Security Hardening
-| Tweak | What It Does |
-|-------|-------------|
-| Disable AutoRun / AutoPlay | Blocks `autorun.inf` and AutoPlay on all drive types |
-| Disable Remote Desktop (RDP) | Refuses all inbound RDP connections |
-| Disable SMBv1 | Removes the WannaCry/EternalBlue-vulnerable protocol |
-| Disable NetBIOS over TCP/IP | Stops NetBIOS broadcasts — prevents NBNS poisoning |
-| Ensure Defender Real-Time Protection | Forces Defender real-time monitoring ON via policy + cmdlet |
-| Disable LLMNR | Closes the multicast name lookup used for Responder-style credential capture |
-| Ensure Windows Firewall Is On | Turns on any firewall profile (Domain/Private/Public) that's off; each profile's old state is saved for Undo |
-| Defender: Block Unwanted Apps & Network Protection | Potentially-unwanted-app blocking and Network Protection via policy |
-| Remove PowerShell 2.0 | Removes the old engine that malware downgrades to in order to dodge logging (reported as already done on builds that no longer ship it) |
-| Disable Remote Assistance | Refuses "invite someone to help you" sessions (Quick Assist is unaffected) |
-| Always Show File Extensions | Stops `invoice.pdf.exe` passing for a PDF |
-| Disable Teredo, 6to4 & ISATAP Tunnelling | Turns off the IPv6-over-IPv4 tunnels. ⚠ Some Xbox Live / peer-to-peer games use Teredo for NAT traversal — Undo it if matchmaking breaks |
+### Security hardening
+| Tweak | What it does |
+|-------|--------------|
+| Disable AutoRun / AutoPlay | Blocks `autorun.inf` and AutoPlay on every drive type |
+| Disable Remote Desktop (RDP) | Refuses all incoming RDP connections |
+| Disable SMBv1 | Removes the old protocol that WannaCry and EternalBlue used |
+| Disable NetBIOS over TCP/IP | Stops NetBIOS broadcasts, which blocks NBNS poisoning |
+| Ensure Defender Real-Time Protection | Makes sure Defender real-time protection is on, through policy and a cmdlet |
+| Disable LLMNR | Turns off the multicast name lookup that Responder-style attacks use to grab credentials |
+| Ensure Windows Firewall Is On | Turns on any firewall profile (Domain, Private, Public) that's off. Each profile's old state is saved for Undo |
+| Defender: Block Unwanted Apps & Network Protection | Turns on potentially unwanted app blocking and Network Protection through policy |
+| Remove PowerShell 2.0 | Removes the old PowerShell engine that malware falls back to to avoid logging (shows as already done on builds that don't include it) |
+| Disable Remote Assistance | Refuses "invite someone to help you" sessions. Quick Assist still works |
+| Always Show File Extensions | So `invoice.pdf.exe` doesn't pass for a PDF |
+| Disable Teredo, 6to4 & ISATAP Tunnelling | Turns off the IPv6-over-IPv4 tunnels. ⚠ Some Xbox Live and peer-to-peer games use Teredo to get through NAT, so undo it if matchmaking breaks |
 
-### ⚠ Advanced Tweaks
-Lower-level tweaks for power users. Off by default.
+### Advanced
+Lower-level tweaks for people who know what they're changing. All off by default.
 
-| Tweak | What It Does |
-|-------|-------------|
-| Processor Scheduling: Programs | `Win32PrioritySeparation = 38` — max foreground CPU boost |
-| Disable Dynamic Tick | Forces constant high-res IRQ8 timer, reduces micro-stutter |
-| Disable CPU Throttling | Prevents Windows pulling background process CPU clocks |
-| Ensure SSD TRIM Enabled | Sets `disabledeletenotify = 0` — keeps SSD write speeds consistent |
-| Aggressive Animation Disabling | Kills `UserPreferencesMask`, TaskbarAnim, MinAnimate bits |
-| Disable CPU Core Parking | Forces all cores active via `CPMINCORES = 100` — prevents park-induced stutter |
-| Enable MSI Mode (GPU) | Switches every GPU to Message Signaled Interrupts — reduces DPC latency |
-| IRQ Affinity — Spread GPU Interrupts | Spreads MSI-X GPU interrupts across all processors |
-| TSC Sync Policy: Legacy | Reduces scheduling micro-jitter on multi-core systems |
-| Enable x2APIC Mode | Improves interrupt delivery on many-core CPUs (HEDT, Ryzen) |
-| Unhide Processor Boost Mode | Reveals the hidden "Processor performance boost mode" dropdown in Advanced Power Settings — doesn't force a value, just lets you choose one yourself |
-| Disable VBS & Memory Integrity | ⚠ Turns off virtualization-based security and HVCI — can raise FPS on some CPUs, but removes protection against vulnerable drivers. In no preset; pick it on purpose |
-| Disable Multiplane Overlay | Workaround for flicker / black screens on some NVIDIA and multi-monitor setups. In no preset |
+| Tweak | What it does |
+|-------|--------------|
+| Processor Scheduling: Programs | `Win32PrioritySeparation = 38`, the biggest CPU boost for the foreground app |
+| Disable Dynamic Tick | Keeps the timer running at a constant rate, which can reduce micro-stutter |
+| Disable CPU Throttling | Stops Windows lowering CPU clocks for background processes |
+| Ensure SSD TRIM Enabled | Sets `disabledeletenotify = 0` so SSD write speed stays consistent |
+| Aggressive Animation Disabling | Clears the animation bits in `UserPreferencesMask` and turns off TaskbarAnimations and MinAnimate |
+| Disable CPU Core Parking | Keeps every core awake (`CPMINCORES = 100`) to avoid stutter from cores waking up |
+| Enable MSI Mode (GPU) | Switches each GPU to Message Signaled Interrupts, which lowers DPC latency |
+| IRQ Affinity: Spread GPU Interrupts | Spreads MSI-X GPU interrupts across all processors |
+| TSC Sync Policy: Legacy | Can reduce scheduling jitter on multi-core systems |
+| Enable x2APIC Mode | Better interrupt delivery on CPUs with lots of cores (HEDT, Ryzen) |
+| Unhide Processor Boost Mode | Shows the hidden "Processor performance boost mode" option in Advanced Power Settings. It doesn't change the mode; it just lets you pick one |
+| Disable VBS & Memory Integrity | ⚠ Turns off virtualization-based security and HVCI. Can raise FPS on some CPUs, but you lose protection against vulnerable drivers. Not in any preset, so you have to pick it yourself |
+| Disable Multiplane Overlay | A fix for flicker or black screens on some NVIDIA and multi-monitor setups. Not in any preset |
 
-### 💻 Laptop (Battery Life)
-Battery-focused tweaks. Off by default — use the **💻 Laptop** preset or pick them individually. Power-plan tweaks only change the **on battery** side of the active plan, so plugged-in performance is untouched, and every value is backed up for Undo.
+### Laptop (battery life)
+Battery tweaks. All off by default: use the **💻 Laptop** preset or pick them yourself. The power plan tweaks only change the **on battery** side of your active plan, so performance when plugged in stays the same, and every value is backed up for Undo.
 
-| Tweak | What It Does |
-|-------|-------------|
-| Energy Saver at 30% | Energy Saver kicks in at 30% (not 20%) and dims the screen harder |
-| Disable Turbo Boost on Battery | No CPU boost clocks when unplugged — typically 15–30% more battery on light work |
-| CPU Energy Preference: Efficiency | EPP = 80% on battery (incl. E-cores on hybrid CPUs) |
-| Shorter Screen & Sleep Timeouts | Screen off after 3 min, sleep after 10 min on battery (never lengthens yours) |
-| Adaptive Brightness on Battery | Ambient light sensor can dim the screen when unplugged |
-| PCIe Link Power: Maximum Savings | ASPM lets NVMe / Wi-Fi / dGPU links idle in low-power states |
-| Wi-Fi Maximum Power Saving | Deepest wireless power-save mode on battery |
-| USB Selective Suspend on Battery | Idle USB devices power down (re-enables it if a gaming tweak pack turned it off) |
-| Disable Wake Timers on Battery | Stops scheduled tasks waking the laptop in your bag |
-| No Network in Modern Standby | Disconnects Wi-Fi while asleep on battery (Modern Standby laptops) |
-| Video Playback: Optimise for Battery | Power-saving video processing when unplugged |
+| Tweak | What it does |
+|-------|--------------|
+| Energy Saver at 30% | Energy Saver turns on at 30% instead of 20% and dims the screen more |
+| Disable Turbo Boost on Battery | No boost clocks when unplugged. Usually gives 15-30% more battery on light work |
+| CPU Energy Preference: Efficiency | Sets EPP to 80% on battery (E-cores too, on hybrid CPUs) |
+| Shorter Screen & Sleep Timeouts | Screen off after 3 min and sleep after 10 min on battery (never makes your timeouts longer) |
+| Adaptive Brightness on Battery | Lets the light sensor dim the screen when unplugged |
+| PCIe Link Power: Maximum Savings | Lets NVMe, Wi-Fi and dGPU links drop into low-power states when idle (ASPM) |
+| Wi-Fi Maximum Power Saving | Strongest Wi-Fi power saving on battery |
+| USB Selective Suspend on Battery | Idle USB devices power down (turns it back on if a gaming tweak pack turned it off) |
+| Disable Wake Timers on Battery | Scheduled tasks can't wake the laptop in your bag |
+| No Network in Modern Standby | Wi-Fi disconnects while the laptop sleeps on battery (Modern Standby laptops only) |
+| Video Playback: Optimise for Battery | Uses power-saving video processing when unplugged |
 | Hibernate on Critical Battery | Saves your session instead of dying at 0% (needs hibernation on) |
-| Pause Search Indexing on Battery | Indexer waits until you're plugged in — search still works |
-| Block Background Store Apps | Store apps can't run in the background (applies on AC too) |
-| Stop Edge Running in Background | Disables Edge Startup Boost + keep-running-after-close |
-| Disable Transparency Effects | Turns off Mica/acrylic blur to cut GPU work |
-| Hibernate After 60 Min Asleep | A sleeping laptop hibernates after an hour instead of draining 1–2%/hour (needs hibernation on) |
+| Pause Search Indexing on Battery | Indexing waits until you plug in. Search still works |
+| Block Background Store Apps | Store apps can't run in the background (this applies when plugged in too) |
+| Stop Edge Running in Background | Turns off Edge Startup Boost and stops it running after you close it |
+| Disable Transparency Effects | Turns off the Mica/acrylic blur to save GPU work |
+| Hibernate After 60 Min Asleep | A sleeping laptop hibernates after an hour instead of losing 1-2% an hour (needs hibernation on) |
 | Re-Sleep Fast After Auto-Wakes | Goes back to sleep 1 min after a scheduled wake |
-| Dim Screen After 1 Min | Dims the display well before it switches off |
-| Cap Battery Brightness at 40% | Lowers (never raises) the brightness Windows uses on battery |
-| Lock Screen Off After 30 Sec | Screen switches off 30 s after locking |
-| Passive Cooling & 5% Min CPU | CPU throttles before the fan spins up |
-| Lid Close = Sleep on Battery | Only changes a lid action that's set to "Do nothing" |
-| Earlier Low-Battery Warnings | Warns at 15%, critical action at 7% (never lowers your levels) |
-| Pause Slideshow, Allow Media Sleep | Pauses the wallpaper slideshow; lets sleep happen while media sharing is on |
-| Spin Down Hard Disk After 5 Min | HDD stops spinning when idle (only shown if you have a hard disk) |
-| Graphics Power Slider: Battery | Intel/AMD driver power slider → its battery-saving option (only shown if the driver exposes one) |
-| Browsers & Teams on Integrated GPU | Edge/Chrome/Firefox/Brave/Teams use the low-power GPU (only shown on hybrid-graphics PCs) |
-| Block Voice Activation | Stops apps listening for wake words |
-| Disable Cross-Device Sync | Turns off Nearby Sharing / Connected Devices background sync |
-| Disable Search Highlights | Stops the search box fetching daily illustrations |
-| Disable Settings Sync | Stops Windows settings roaming via your Microsoft account |
+| Dim Screen After 1 Min | Dims the screen well before it turns off |
+| Cap Battery Brightness at 40% | Lowers (never raises) the brightness used on battery |
+| Lock Screen Off After 30 Sec | The screen turns off 30 s after you lock the PC |
+| Passive Cooling & 5% Min CPU | The CPU slows down before the fan speeds up |
+| Lid Close = Sleep on Battery | Only changes the lid action if it's set to "Do nothing" |
+| Earlier Low-Battery Warnings | Warns at 15% and takes the critical action at 7% (never lowers your levels) |
+| Pause Slideshow, Allow Media Sleep | Pauses the wallpaper slideshow, and lets the PC sleep while media sharing is on |
+| Spin Down Hard Disk After 5 Min | Stops the hard drive spinning when idle (only shown if you have one) |
+| Graphics Power Slider: Battery | Sets the Intel/AMD driver's power slider to its battery-saving option (only shown if your driver has one) |
+| Browsers & Teams on Integrated GPU | Edge, Chrome, Firefox, Brave and Teams use the low-power GPU (only shown on PCs with two GPUs) |
+| Block Voice Activation | Apps can't listen for wake words |
+| Disable Cross-Device Sync | Turns off Nearby Sharing and Connected Devices syncing in the background |
+| Disable Search Highlights | The search box stops downloading daily pictures |
+| Disable Settings Sync | Your Windows settings stop syncing through your Microsoft account |
 | No Maintenance Wake-Ups | Automatic Maintenance can't wake the PC |
-| Network Adapter: No Wake-on-LAN | Wake-on-packet off, idle adapters may power down (original values saved for Undo) |
+| Network Adapter: No Wake-on-LAN | Network traffic can't wake the PC, and idle adapters can power down (old values saved for Undo) |
 
-**Made for your hardware.** The app checks what your PC actually has. Tweaks for hardware you don't have (no ambient light sensor, no hard disk, no Wi-Fi, no second GPU, no Intel/AMD power slider) are hidden. Tweaks that can't work here are greyed out with the reason — battery-only tweaks on a desktop, and *No Network in Modern Standby* on a PC that uses S3 sleep. Hovering a power-plan tweak also shows what that setting is **right now** (for example `Screen off after 10 min → 3 min`). Every timeout, brightness and battery-level tweak only *tightens* your existing value — it never loosens one you already set stricter.
+The app checks what hardware you actually have. Tweaks for hardware you don't have (light sensor, hard drive, Wi-Fi, a second GPU, an Intel/AMD power slider) are hidden. Tweaks that can't do anything on your PC are greyed out with the reason, like battery tweaks on a desktop, or *No Network in Modern Standby* on a PC that uses S3 sleep. Hovering a power plan tweak shows your current value too (for example `Screen off after 10 min → 3 min`). Timeout, brightness and battery level tweaks only ever make your setting stricter. If yours is already stricter, it's left alone.
 
 ---
 
 ## Requirements
 
 - Windows 10 or 11 (64-bit)
-- Administrator privileges (required for registry, service, and hosts file changes)
-- No .NET runtime required — the exe is self-contained
+- Administrator rights (needed for registry, service and hosts file changes)
+- No .NET install needed, the exe is self-contained
 
 ---
 
 ## Installation
 
-1. Go to [Releases](https://github.com/Corn-Systems/win11op/releases) and download the latest `.exe`
-2. Right-click → **Run as Administrator**
+1. Download the latest release from [Releases](https://github.com/Corn-Systems/win11op/releases). There's an installer and a portable exe.
+2. If you use the portable exe, right-click it and choose **Run as administrator**.
 
-## Build from Source
+## Building from source
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and, for the installer, [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 2. Clone the repo:
    ```
    git clone https://github.com/Corn-Systems/win11op.git
    ```
-3. Publish (self-contained single exe):
-   ```
-   cd win11op/buildwinop
-   dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o ./publish
-   ```
-4. Run as Administrator:
-   ```
-   publish\Win11Optimizer.exe
-   ```
+3. Run `build-release.cmd` in the repo root. It builds both files:
+   - Portable: `buildwinop\publish\Win11Optimizer.exe`
+   - Installer: `buildwinop\installer_output\Win11Optimizer-Setup.exe`
 
-### Building the Installer
+To build only the portable exe, run this from `buildwinop`. The single-file, self-contained and win-x64 settings are already in the `.csproj`:
 
-Win11 Optimizer ships two ways: the portable single-file exe above, and a proper installer built with [Inno Setup](https://jrsoftware.org/isinfo.php) (free, 6.x+).
+```
+dotnet publish Win11Optimizer.csproj -c Release -o publish
+```
 
-1. Publish the portable build first (step 3 above) into `.\publish`
-2. Install Inno Setup, then compile `Win11Optimizer.iss`:
-   ```
-   "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" Win11Optimizer.iss
-   ```
-3. The installer is produced at `installer_output\Win11Optimizer-Setup.exe` — it installs to Program Files, creates Start Menu/desktop shortcuts, and registers a proper uninstaller. The app itself still requires Administrator every launch (declared in `App.manifest`), same as the portable build.
+The installer puts the app in Program Files, adds Start menu (and optionally desktop) shortcuts and registers an uninstaller. The app still asks for Administrator every time it starts (set in `App.manifest`), same as the portable exe.
 
-A GitHub release should include both `Win11Optimizer-Portable.exe` (the raw publish output, renamed) and `Win11Optimizer-Setup.exe`.
+A GitHub release should include `Win11Optimizer-Portable.exe` (the publish output, renamed) and `Win11Optimizer-Setup.exe`.
 
 ---
 
 ## Notes
 
-- The app now reports **per-tweak** reboot impact — a reboot is only prompted when an applied tweak genuinely needs one (HAGS, timer resolution, SMBv1, bcdedit-level tweaks, core parking, MSI mode, etc.); shell-level tweaks just need the built-in **⟳ Restart Explorer** button
-- Bloatware removal cannot be undone — reinstall from the Microsoft Store if needed
-- All registry changes are backed up to `Data\tweaks_backup.json` before being applied, and are loaded back on startup so per-category Undo works across app restarts
-- Applied tweak state is tracked per-tweak in `Data\applied_tweaks.json`
-- Service startup types changed in the Services tab are recorded in `Data\services_backup.json` for exact restore
-- Component Store cleanup runs DISM and can take several minutes; it deliberately does **not** use `/ResetBase`, so installed updates stay uninstallable
-- Browser cache cleanup touches caches only — cookies, passwords, and history are never deleted; close browsers first for a fuller clean (in-use files are skipped)
-- Windows Recall tweaks are a no-op on non-Copilot+ PCs — safe to apply on any hardware
-- NVIDIA telemetry tweaks are a no-op if NVIDIA drivers are not installed
-- The hosts file block list is cleanly removed by the Privacy undo function
-- Startup folder shortcuts can be disabled as well as deleted — the Startup Manager uses the same `StartupApproved` flag as Task Manager, so a change made in either shows up in the other
-- Per-category Undo only reverts the command-based tweaks (services, scheduled tasks, `bcdedit`, `fsutil`, hibernation…) that a run actually applied, not everything in the category
-- MSI Mode and IRQ Affinity tweaks target the primary GPU adapter slot (0000) only
-- "Unhide Processor Boost Mode" only reveals the setting in Control Panel's Advanced Power Settings — it does not itself change boost behavior. Pick the mode yourself once it's visible; the "aggressive" values mean different things across Intel/AMD/laptop hardware, so this app won't pick one for you
-- Disabling Windows Copilot only blocks it from launching — it does not remove the taskbar icon (pair with the existing Chat/Teams icon tweak if you want the icon gone too)
-- Driver Cleanup only ever removes packages the app confirms are **not** currently bound to a device — "Select Unused" respects the same lock — if you plug that device back in, Windows will need to reinstall the driver
-- Disk Cleanup skips any locked/in-use files automatically rather than failing the whole pass; the freed total shown after cleaning is measured, not estimated
-- DNS-over-HTTPS changes the DNS servers of connected physical adapters only; VPN/virtual adapters and adapters already pointed at a local resolver (`127.x`) are left alone. Undo puts each adapter's previous servers back, or resets it to automatic (DHCP)
-- Firewall, DNS, Reserved Storage and PowerShell 2.0 changes are backed up as structured entries in `tweaks_backup.json` and validated before Undo runs them, so a hand-edited backup file can't inject commands
-- *Disable VBS & Memory Integrity* won't take effect if Windows has it locked by firmware (UEFI lock)
-- *Optimizations for Windowed Games* merges into the existing `DirectXUserGlobalSettings` list, so Auto HDR and VRR choices already stored there are kept
+- You're only asked to reboot when an applied tweak needs it (HAGS, timer resolution, SMBv1, `bcdedit` tweaks, core parking, MSI mode and so on). Shell tweaks just need **⟳ Restart Explorer**.
+- App removal can't be undone. Reinstall from the Microsoft Store if you need an app back.
+- Registry values are backed up to `Data\tweaks_backup.json` before they're changed and loaded again at startup, so Undo works after a restart.
+- Applied tweaks are tracked one by one in `Data\applied_tweaks.json`.
+- Startup types changed in the Services tab are saved in `Data\services_backup.json` so they can be restored exactly.
+- Component Store cleanup runs DISM and can take several minutes. It doesn't use `/ResetBase`, so you can still uninstall updates afterwards.
+- Browser cleanup only clears caches. Cookies, passwords and history are never deleted. Close your browsers first for a better clean (files in use are skipped).
+- The Recall and Click to Do tweaks do nothing on PCs that aren't Copilot+ PCs, so they're safe to apply anywhere.
+- The NVIDIA telemetry tweak does nothing if NVIDIA drivers aren't installed.
+- Privacy Undo removes the hosts file block list.
+- Startup folder shortcuts can be disabled as well as deleted. The Startup Manager uses the same `StartupApproved` flag as Task Manager, so a change in one shows up in the other.
+- Undo only reverts the command-based tweaks (services, scheduled tasks, `bcdedit`, `fsutil`, hibernation and so on) that a run actually applied, not everything in the category.
+- MSI Mode and IRQ Affinity only change the first GPU adapter slot (0000).
+- *Unhide Processor Boost Mode* only shows the option in Advanced Power Settings. It doesn't change how boost works. Pick a mode yourself; the "aggressive" options mean different things on Intel, AMD and laptops, so the app doesn't choose one for you.
+- *Disable Windows Copilot* only stops Copilot opening. It doesn't remove the taskbar icon.
+- Driver Cleanup only removes packages that aren't in use by any device, and "Select Unused" follows the same rule. If you plug that device back in, Windows will reinstall the driver.
+- Disk Cleanup skips locked files instead of failing, and the amount freed is measured, not estimated.
+- DNS over HTTPS only changes the DNS of connected physical adapters. VPN and virtual adapters, and adapters pointed at a local resolver (`127.x`), are left alone. Undo puts each adapter's old servers back, or sets it back to automatic (DHCP).
+- Firewall, DNS, Reserved Storage and PowerShell 2.0 changes are saved as structured entries in `tweaks_backup.json` and checked before Undo runs them, so an edited backup file can't inject commands.
+- *Disable VBS & Memory Integrity* won't work if VBS is locked on in firmware (UEFI lock).
+- *Optimizations for Windowed Games* adds to the existing `DirectXUserGlobalSettings` value, so your Auto HDR and VRR settings are kept.
 
 ---
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT. See [LICENSE](LICENSE).
 
 ---
 
