@@ -5,7 +5,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [1.6.0] - 2026-12-11
+## [1.6.0] - 2026-12-12
 
 ### ✨ Added
 - **Undo per tweak.** **↩ Undo Selected** now undoes exactly the tiles you select, not their whole category. Every backup belongs to the tweak that made it. When two tweaks change the same value, both keep the true original, and the value only goes back once neither is applied. Backups from older versions still undo per category, and the dialog says so.
