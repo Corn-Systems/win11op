@@ -313,7 +313,7 @@ The app checks what hardware you actually have. Tweaks for hardware you don't ha
 
 ## Building from source
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and, for the installer, [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and, for the installer, [Inno Setup 7](https://jrsoftware.org/isinfo.php).
 2. Clone the repo:
    ```
    git clone https://github.com/Corn-Systems/win11op.git

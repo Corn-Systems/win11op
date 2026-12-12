@@ -16,6 +16,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **CLI:** `--undo <TweakKey | Category | all>`, `--dry-run`, `--reapply` (re-applies reverted tweaks, good for a scheduled task) and `--require-restore-point`. Exit code `3010` means it worked and needs a reboot, and `4` means no restore point could be made.
 - **Code signing.** `build-release.cmd` signs the exe, the installer and the uninstaller when a certificate is configured, and now writes `release\` with `Win11Optimizer-Portable.exe`, `Win11Optimizer-Setup.exe` and `SHA256SUMS.txt`. New GitHub Actions workflow: builds every push, signs through SignPath when it's set up, and drafts a release on `v*` tags. See `docs/SIGNING.md`.
 - Windows 11-only tweaks are greyed out on Windows 10 and older 11 builds, with the build they need. The CLI skips them.
+- Release builds now use **Inno Setup 7**, both in `build-release.cmd` and in the GitHub Actions workflow.
 
 ### 🐛 Fixed
 - **Block Telemetry Hosts could break Windows Update.** The list included the Windows Update service locators and `settings-win.data`. It also included CDN redirect targets that a hosts file can't block. It's now 22 real names, off by default (Defender flags hosts edits), and re-applying replaces the old 35-entry block.

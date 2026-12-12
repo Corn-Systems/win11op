@@ -5,7 +5,7 @@ rem build-release.cmd - builds the Win11 Optimizer release files into release\:
 rem   release\Win11Optimizer-Portable.exe
 rem   release\Win11Optimizer-Setup.exe
 rem   release\SHA256SUMS.txt
-rem Needs the .NET 10 SDK and Inno Setup 6. Double-click it, or run it from any folder.
+rem Needs the .NET 10 SDK and Inno Setup 7. Double-click it, or run it from any folder.
 rem
 rem Code signing (optional, see docs\SIGNING.md). Set ONE of these before running:
 rem   SIGN_CERT_SHA1       thumbprint of a code-signing certificate in your certificate store
@@ -39,12 +39,12 @@ if defined SIGNING (
 )
 
 set "ISCC="
-if exist "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe"
-if not defined ISCC if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
-if not defined ISCC if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if exist "%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe" set "ISCC=%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe"
+if not defined ISCC if exist "%ProgramFiles(x86)%\Inno Setup 7\ISCC.exe" set "ISCC=%ProgramFiles(x86)%\Inno Setup 7\ISCC.exe"
+if not defined ISCC if exist "%ProgramFiles%\Inno Setup 7\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 7\ISCC.exe"
 if not defined ISCC (
     echo.
-    echo Inno Setup 6 not found - get it from https://jrsoftware.org/isinfo.php
+    echo Inno Setup 7 not found - get it from https://jrsoftware.org/isinfo.php
     goto :fail
 )
 

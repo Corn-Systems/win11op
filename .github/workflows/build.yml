@@ -65,14 +65,24 @@ jobs:
         run: Copy-Item signed-exe\Win11Optimizer.exe buildwinop\publish\Win11Optimizer.exe -Force
 
       # ── Installer ──
-      - name: Install Inno Setup
+      # Inno Setup 7 is 64-bit, so it normally lands in Program Files; (x86) is checked too.
+      # The runner image may ship Inno Setup 6 — it's ignored on purpose.
+      - name: Install Inno Setup 7
         shell: pwsh
         run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          function Find-Iscc {
+            @("${env:ProgramFiles}\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe") |
+              Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = Find-Iscc }
+          if (-not $iscc) { throw "Inno Setup 7 (ISCC.exe) was not found after installing it" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "Using $iscc"
 
       - name: Compile the installer
         shell: pwsh
-        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q buildwinop\Win11Optimizer.iss'
+        run: '& $env:ISCC /Q buildwinop\Win11Optimizer.iss'
 
       - name: Upload unsigned installer
         id: unsigned-setup

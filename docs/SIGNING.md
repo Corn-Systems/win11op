@@ -55,9 +55,7 @@ Pull requests (and forks) never get the secret, so they always build unsigned.
 
 ## Option 2 — sign locally with your own certificate
 
-`build-release.cmd` signs the portable exe, `Setup.exe` and the uninstaller when a certificate
-is configured. Install the Windows SDK's **Signing Tools** (for `signtool.exe`), then set one of
-these in the same command prompt before running it:
+`build-release.cmd` signs the portable exe, `Setup.exe` and the uninstaller when a certificate is configured. Install the Windows SDK's **Signing Tools** (for `signtool.exe`), then set one of these in the same command prompt before running it:
 
 **A certificate in your certificate store** (also works for USB tokens and cloud HSMs that
 expose the certificate to Windows):

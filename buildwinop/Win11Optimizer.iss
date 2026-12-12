@@ -1,8 +1,8 @@
-; ─────────────────────────────────────────────────────────────────────────
-; Win11Optimizer.iss — Corn Systems installer script (Inno Setup 6.x)
+﻿; ─────────────────────────────────────────────────────────────────────────
+; Win11Optimizer.iss — Corn Systems installer script (Inno Setup 7.x)
 ;
 ; Builds a proper Setup.exe alongside the existing portable single-file exe.
-; Requires Inno Setup 6+: https://jrsoftware.org/isinfo.php
+; Requires Inno Setup 7: https://jrsoftware.org/isinfo.php
 ;
 ; USAGE: run build-release.cmd in the repo root. It publishes the portable exe to
 ; publish\ (the .csproj already sets single-file / self-contained / win-x64), signs it when
