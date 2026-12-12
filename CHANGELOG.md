@@ -5,6 +5,39 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [1.6.0] - 2026-12-11
+
+### ✨ Added
+- **Undo per tweak.** **↩ Undo Selected** now undoes exactly the tiles you select, not their whole category. Every backup belongs to the tweak that made it. When two tweaks change the same value, both keep the true original, and the value only goes back once neither is applied. Backups from older versions still undo per category, and the dialog says so.
+- **👁 Preview Changes** (dry run). Lists every registry value (with its current value), command and power setting your selection would change, plus which tweaks need a restart and which can't be undone. Nothing is changed. You can run the selection straight from the preview.
+- **"Undone by Windows" check.** At launch the app compares the tweaks it applied with the live system. If Windows (usually a feature update) put defaults back, an amber badge in the top bar lists them, with one-click re-apply.
+- **Sign-out restart level**, alongside reboot and Explorer restart. Visual effects, menu delay, mouse acceleration, the app-kill timeouts, Sticky Keys hotkeys and the per-user policies now ask you to sign out instead of restarting Explorer (which didn't apply them) or rebooting. You're only ever asked for the strongest restart needed. Undo now asks for the restart it needs too.
+- **Restore point failure prompt.** If the restore point can't be made, the run stops and offers to turn on System Protection and try again, to continue without one, or to cancel. A restore point skipped because one already exists from the last 24 hours is reported as such, not as a failure.
+- **CLI:** `--undo <TweakKey | Category | all>`, `--dry-run`, `--reapply` (re-applies reverted tweaks, good for a scheduled task) and `--require-restore-point`. Exit code `3010` means it worked and needs a reboot, and `4` means no restore point could be made.
+- **Code signing.** `build-release.cmd` signs the exe, the installer and the uninstaller when a certificate is configured, and now writes `release\` with `Win11Optimizer-Portable.exe`, `Win11Optimizer-Setup.exe` and `SHA256SUMS.txt`. New GitHub Actions workflow: builds every push, signs through SignPath when it's set up, and drafts a release on `v*` tags. See `docs/SIGNING.md`.
+- Windows 11-only tweaks are greyed out on Windows 10 and older 11 builds, with the build they need. The CLI skips them.
+
+### 🐛 Fixed
+- **Block Telemetry Hosts could break Windows Update.** The list included the Windows Update service locators and `settings-win.data`. It also included CDN redirect targets that a hosts file can't block. It's now 22 real names, off by default (Defender flags hosts edits), and re-applying replaces the old 35-entry block.
+- **Undoing the Ultimate Performance plan** always switched to Balanced. It now goes back to the plan you had.
+- **Undoing Disable RDP** restored the registry value but left the firewall rules off, so RDP stayed blocked. The rules were also found by their English group name, so the tweak failed on other display languages. Both are fixed: the group is found by its resource ID, and Undo turns back on exactly the rules that were on.
+- **Recommended on a laptop** turned on Ultimate Performance, the 1ms timer, platform tick and hibernation off. On a PC with a battery these now start unchecked and are left out of Recommended, Privacy and Security.
+- **Laptop Balanced** blocked the webcam (new Teams is a Store app), turned off location and Teredo, added the hosts block, and turned off the search indexer while also pausing indexing on battery. Those are no longer included.
+- **Every shell-out now has a time limit** (15 min, 60 for DISM component cleanup and `Windows.old`). A hung DISM or PowerShell used to freeze the run forever.
+- **Uninstalling deleted the Undo backups.** The uninstaller now asks, keeping them by default (always kept on silent uninstalls).
+- Visual Effects: Best Performance only set `VisualFXSetting`, which just picks the radio button in the dialog. It now clears the animation, fade and shadow bits Windows' own preset clears, leaving every other bit of `UserPreferencesMask` alone.
+- Delayed ACK (`Net_Nagle`) values are now backed up per interface, and `TCPNoDelay` (ignored by the TCP stack in the registry) is no longer written.
+- NTFS last-access Undo restores "system managed" (Windows' default since 1803) instead of forcing it on.
+
+### 🗑 Removed
+- **Duplicates:** Advanced → Processor Scheduling (same value as Gaming → CPU Foreground Priority Boost), Advanced → Disable CPU Throttling (set a power-plan range backwards and turned off Speed Shift / CPPC; Performance → Disable Power Throttling covers the intent), and Advanced → Aggressive Animation Disabling (merged into Visual Effects).
+- **Stale:** Cortana consent and Cortana removal (Cortana is gone), the Chat taskbar icon (removed in 23H2), GPU Power (`PerfLevelSrc`, ignored by current drivers), and NVIDIA Telemetry (disabling `NvDisplayContainerLS` broke NVIDIA Control Panel, and `NvTelemetryContainer` no longer ships).
+- Profiles that list a removed tweak load its replacement or skip it, with a note. Backups older versions made for them still undo.
+- The in-process `timeBeginPeriod(1)` call for the timer tweak (it only lasted until the app closed). The `GlobalTimerResolutionRequests` policy is what does the work.
+- `Get-WmiObject` (deprecated) for NetBIOS. It uses CIM now, like its Undo already did.
+
+---
+
 ## [1.5.3] - 2026-12-01
 
 ### ✨ Added

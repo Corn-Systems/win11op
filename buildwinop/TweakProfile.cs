@@ -64,16 +64,19 @@ namespace Win11Optimizer
                     return null;
                 }
 
-                // Same case-insensitive match the GUI and CLI use when applying the keys
+                // Retired tweaks become their replacement (or are skipped), then the same
+                // case-insensitive match the GUI and CLI use when applying the keys
+                var (keys, notes) = tweakCatalog.resolveKeys(p.tweakKeys);
                 var known = tweakCatalog.all.Select(t => t.tweakKey).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 string ver = string.IsNullOrEmpty(p.version) ? "unknown version"
                            : p.version == appVersion.current ? $"v{p.version}"
                            : $"v{p.version} (this app is v{appVersion.current})";
                 MessageBox.Show(
                     $"Profile loaded: \"{p.name}\"\nCreated: {p.createdAt}  ·  {ver}\n\n" +
-                    $"{p.tweakKeys.Count(known.Contains)} of {p.tweakKeys.Count} tweaks matched this version.",
+                    $"{keys.Count(known.Contains)} tweaks matched this version." +
+                    (notes.Count > 0 ? "\n\nRetired tweaks in this profile:\n  • " + string.Join("\n  • ", notes) : ""),
                     "Import Successful", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return p.tweakKeys;
+                return keys;
             }
             catch (Exception ex)
             {

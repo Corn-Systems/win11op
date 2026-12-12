@@ -6,13 +6,14 @@ namespace Win11Optimizer
     public static class winVersion
     {
         public static string displayName { get; private set; } = "Unknown";
+        public static int    build       { get; private set; }   // 0 = unknown
 
         public static void detect()
         {
             try
             {
                 const string cv = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
-                int    build = int.TryParse(Registry.GetValue(cv, "CurrentBuildNumber", "0")?.ToString(), out int b) ? b : 0;
+                build        = int.TryParse(Registry.GetValue(cv, "CurrentBuildNumber", "0")?.ToString(), out int b) ? b : 0;
                 string dv    = Registry.GetValue(cv, "DisplayVersion", "")?.ToString();
                 displayName  = $"{(build >= 22000 ? "Windows 11" : "Windows 10")}{(string.IsNullOrWhiteSpace(dv) ? "" : " " + dv)} (Build {build})";
             }

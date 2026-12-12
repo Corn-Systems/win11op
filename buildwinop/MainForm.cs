@@ -42,9 +42,9 @@ namespace Win11Optimizer
 
         private Panel           _topBar, _sidebar, _mainArea, _bottomBar, _logPanel, _searchBar, _histPanel;
         private Panel           _progOuter, _progInner, _tooltip;
-        private Label           _adminBadge, _updateBadge, _rebootBadge, _statusLabel, _selCountLabel, _ttTitle, _ttWhat;
+        private Label           _adminBadge, _updateBadge, _driftBadge, _rebootBadge, _statusLabel, _selCountLabel, _ttTitle, _ttWhat;
         private TextBox         _searchBox;
-        private flatButton      _clearSearchBtn, _runBtn, _undoBtn;
+        private flatButton      _clearSearchBtn, _runBtn, _undoBtn, _previewBtn;
         private CheckBox        _restoreChk;
         private FlowLayoutPanel _tileGrid;
         private RichTextBox     _logBox;
@@ -66,9 +66,11 @@ namespace Win11Optimizer
         // preset applies, profile loads) so Select All/None and manual toggles survive
         // a re-render instead of snapping back to defaultOn every time.
         private readonly Dictionary<string, bool> _selectionState = new();
-        // Tweak names applied this session that are still waiting on a reboot
+        // Tweak names applied this session that are still waiting on a reboot, a sign-out
         // or an Explorer restart to take full effect.
-        private readonly List<string> _pendingReboot = new(), _pendingExplorer = new();
+        private readonly List<string> _pendingReboot = new(), _pendingSignOut = new(), _pendingExplorer = new();
+        // Tweaks the app applied that the live system no longer shows (see driftCheck)
+        private driftCheck.result _drift;
 
         public mainForm(bool showAdminWarning = false)
         {
@@ -80,6 +82,53 @@ namespace Win11Optimizer
             checkWhatsNew();
             _ = checkForUpdatesAsync();
             _ = detectHardwareAsync();
+            _ = checkRevertedAsync();
+        }
+
+        // ── REVERTED-BY-WINDOWS CHECK ─────────────────────────────────────
+        private async Task checkRevertedAsync()
+        {
+            try
+            {
+                var r = await Task.Run(driftCheck.run);
+                if (IsDisposed) return;
+                _drift = r;
+                refreshDriftBadge();
+            }
+            catch (Exception ex) { sessionLog.write("DRIFT CHECK", ex); }   // form closed mid-check
+        }
+
+        private void refreshDriftBadge()
+        {
+            int n = _drift?.reverted.Count ?? 0;
+            _driftBadge.Text    = $"⚠ {n} tweak{(n == 1 ? "" : "s")} undone by Windows — click to review";
+            _driftBadge.Visible = n > 0;
+            _topBar.PerformLayout();
+            _topBar.Invalidate();
+            positionTopRight();
+        }
+
+        private void onDriftBadgeClicked()
+        {
+            if (_drift == null || _drift.reverted.Count == 0 || _isRunning) return;
+            string choice = reportDialog.show(this, "Tweaks Undone by Windows", $"// {_drift.reverted.Count} TWEAK(S) NO LONGER IN EFFECT",
+                driftCheck.describe(_drift),
+                ("reapply", "⚡ Re-apply now", true), ("select", "Select them", false), ("dismiss", "Dismiss", false));
+            if (choice is not ("reapply" or "select")) return;
+
+            selectOnly(_drift.reverted.Select(t => t.tweakKey));
+            setStatus($"Selected {_tiles.Count(t => t.isChecked)} reverted tweak(s).", theme.accent);
+            if (choice == "reapply") onRunClicked(this, EventArgs.Empty);
+        }
+
+        // Shows every tweak and checks exactly these keys
+        private void selectOnly(IEnumerable<string> keys)
+        {
+            showAllTweaks();
+            clearSearch();
+            var set = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
+            foreach (var t in _tiles) t.isChecked = set.Contains(t.entry.tweakKey);
+            updateSelCount();
         }
 
         // The slow hardware probes run in the background; tiles are then greyed out or hidden in place
@@ -100,6 +149,8 @@ namespace Win11Optimizer
             foreach (var t in _tiles)
             {
                 var (state, reason) = hardware.check(t.entry.tweakKey);
+                // Windows 11-only tweaks are greyed out on Windows 10 and older 11 builds
+                if (state == avail.ok && tweakCatalog.buildBlock(t.entry) is string why) (state, reason) = (avail.disabled, why);
                 t.setAvailability(state, reason);
             }
             applySearchFilter();
@@ -222,6 +273,7 @@ namespace Win11Optimizer
             _restoreChk.Checked  = restore;
             _adminBadge.Visible  = admin;
             if (update != null) { _updateBadge.Text = update; _updateBadge.Visible = true; }
+            if (_drift != null) refreshDriftBadge();
             refreshRebootBadge();
             refreshSidebar();
 
@@ -281,20 +333,37 @@ namespace Win11Optimizer
             };
             _updateBadge.Click += (s, e) => proc.open(appVersion.repoUrl + "/releases/latest");
 
-            void positionTopRight(object s, EventArgs e)
+            // Shown when tweaks the app applied are no longer in effect (a Windows update put defaults back)
+            _driftBadge = new Label
             {
-                ghLink.Location       = new Point(_topBar.Width - ghLink.Width - Dpi.S(16), (_topBar.Height - ghLink.Height) / 2);
-                _updateBadge.Location = new Point(ghLink.Left - _updateBadge.Width - Dpi.S(10), (_topBar.Height - _updateBadge.Height) / 2);
-            }
-            _topBar.SizeChanged      += positionTopRight;
-            _updateBadge.SizeChanged += positionTopRight;
+                Font = theme.mono(7.5f, true), ForeColor = theme.warning, BackColor = Color.FromArgb(30, theme.warning),
+                AutoSize = true, Padding = new Padding(Dpi.S(6), Dpi.S(4), Dpi.S(6), Dpi.S(4)), Cursor = Cursors.Hand, Visible = false,
+                UseMnemonic = false
+            };
+            _driftBadge.Click += (s, e) => onDriftBadgeClicked();
+
+            _ghLink = ghLink;
+            _topBar.SizeChanged      += (s, e) => positionTopRight();
+            _updateBadge.SizeChanged += (s, e) => positionTopRight();
+            _driftBadge.SizeChanged  += (s, e) => positionTopRight();
 
             _topBar.Controls.AddRange(new Control[]
             {
                 uiHelpers.lbl("CORN_SYSTEMS", theme.mono(7f, true), theme.accent, 18, 10),   // website nav-logo style
                 uiHelpers.lbl("WIN11 OPTIMIZER  ⚡", theme.mono(9f, true), theme.textPri, 18, 30),
-                _adminBadge, _updateBadge, ghLink
+                _adminBadge, _updateBadge, _driftBadge, ghLink
             });
+        }
+
+        private flatButton _ghLink;
+
+        private void positionTopRight()
+        {
+            if (_ghLink == null) return;
+            _ghLink.Location      = new Point(_topBar.Width - _ghLink.Width - Dpi.S(16), (_topBar.Height - _ghLink.Height) / 2);
+            _updateBadge.Location = new Point(_ghLink.Left - _updateBadge.Width - Dpi.S(10), (_topBar.Height - _updateBadge.Height) / 2);
+            int left = _updateBadge.Visible ? _updateBadge.Left : _ghLink.Left;
+            _driftBadge.Location  = new Point(left - _driftBadge.Width - Dpi.S(10), (_topBar.Height - _driftBadge.Height) / 2);
         }
 
         // ── SIDEBAR ───────────────────────────────────────────────────────
@@ -595,28 +664,31 @@ namespace Win11Optimizer
             // cosmetic or security-trading tiles that have nothing to do with battery life.
             bool laptopPick(tweakEntry e, int maxTier) =>
                 (e.defaultOn || e.category is "Privacy" or "Responsiveness" or "Security" or "Laptop")
-                && e.tweakKey is not ("Perf_PowerPlan" or "Perf_Hibernate" or "Perf_MemCompression" or
-                    "Perf_PowerThrottle" or "Perf_TimerRes" or "Resp_PlatformTick" or "Resp_VerboseStatus" or
-                    "Adv_DynamicTick" or "Game_GPUPower" or "Game_HAGS" or
+                && !tweakCatalog.costsBattery(e.tweakKey)
+                && e.tweakKey is not ("Resp_VerboseStatus" or "Adv_DynamicTick" or "Game_HAGS" or
                     "Priv_SmartScreen" or "Priv_OneDrive" or "Resp_ThisPC" or "Resp_TaskbarClean" or "Sec_ShowExt" or
                     "Resp_ClockSeconds" or "Resp_LastActiveClick" or "Resp_NoLockScreen" or "Resp_SettingsHome" or
-                    "Resp_ContextCleanup" or "Resp_HideGallery" or "Resp_FolderType")
+                    "Resp_ContextCleanup" or "Resp_HideGallery" or "Resp_FolderType" or
+                    // Things a laptop actually needs: the webcam for calls (new Teams is a Store app), location for
+                    // time zone and Find my device, Teredo for some games' NAT traversal. Search stays on —
+                    // Lap_IndexOnBattery pauses indexing on battery instead of killing the indexer.
+                    "Priv_Camera" or "Priv_Location" or "Priv_HostsBlock" or "Sec_Teredo" or "Perf_WSearch")
                 && (e.category != "Laptop" || laptopTiers.of(e.tweakKey) is > 0 && laptopTiers.of(e.tweakKey) <= maxTier);
 
             string noBattery = "Laptop — note: no battery detected, the battery-only settings won't do anything on this PC";
             (Func<tweakEntry, bool> pick, string msg, Color col) p = preset switch
             {
-                "Recommended" => (e => e.defaultOn,
-                    "Recommended (safe defaults)", theme.accent),
+                "Recommended" => (e => tweakCatalog.recommendedOn(e, hasBattery),
+                    hasBattery ? "Recommended (laptop: skipped the tweaks that cost battery life)" : "Recommended (safe defaults)", theme.accent),
                 // Net_DoH swaps your DNS provider — nothing to do with gaming. Fast Startup off gives a true cold boot
                 "Gaming" => (e => (e.defaultOn || e.category is "Gaming" or "Network" || e.tweakKey == "Perf_FastStartup")
                                   && e.tweakKey != "Net_DoH",
                     "Gaming PC (recommended + gaming + network)", theme.success),
                 // OneDrive sync is a workflow decision, not a privacy default — it's Clean Install / Nuclear only
-                "Privacy" => (e => (e.defaultOn || e.category == "Privacy") && e.tweakKey != "Priv_OneDrive",
+                "Privacy" => (e => (tweakCatalog.recommendedOn(e, hasBattery) || e.category == "Privacy") && e.tweakKey != "Priv_OneDrive",
                     "Privacy (recommended + all privacy tweaks)", Color.FromArgb(168, 85, 247)),
                 // A Security preset must not weaken security: no SmartScreen-off, and no hosts-file block (Defender flags it as a hijack)
-                "Security" => (e => (e.defaultOn || e.category == "Security") && e.tweakKey is not ("Priv_SmartScreen" or "Priv_HostsBlock"),
+                "Security" => (e => (tweakCatalog.recommendedOn(e, hasBattery) || e.category == "Security") && e.tweakKey is not ("Priv_SmartScreen" or "Priv_HostsBlock"),
                     "Security (recommended + all security tweaks)", Color.FromArgb(16, 185, 129)),
                 // Everything except Bloatware (irreversible), Advanced (risky) and Laptop (use the Laptop preset)
                 "Nuclear" => (e => e.category is not ("Bloatware" or "Advanced" or "Laptop"),
@@ -625,7 +697,7 @@ namespace Win11Optimizer
                 "Minimal" => (e => e.tweakKey is
                         "Resp_MenuDelay" or "Resp_AppKill" or "Resp_ServiceKill" or
                         "Resp_AutoEndTasks" or "Resp_WinTips" or "Resp_SuggestedContent" or
-                        "Priv_AdvertisingId" or "Priv_BingStart" or "Priv_ChatIcon" or
+                        "Priv_AdvertisingId" or "Priv_BingStart" or
                         "Priv_Feedback" or "Priv_AppTracking" or "Priv_Recall" or
                         "Perf_StartupDelay" or "Perf_VisualFX" or "Priv_CloudContent" or
                         "Resp_NagScreens" or "Priv_SearchCloud" or "Priv_ClickToDo",
@@ -650,13 +722,13 @@ namespace Win11Optimizer
                         && e.tweakKey != "Priv_SmartScreen",
                     "Clean Install — bloatware removed, telemetry killed, baseline secured", Color.FromArgb(52, 211, 153)),
                 "DevMachine" => (e => (e.category is "Performance" or "Responsiveness" or "Network"
-                        || e.tweakKey is "Adv_ProcessorScheduling" or "Adv_CPUThrottle" or "Adv_DynamicTick" or "Adv_TRIM"
-                                      or "Adv_Animations" or "Priv_Telemetry" or "Priv_TelemetryTasks" or "Priv_DiagTrack"
+                        || e.tweakKey is "Adv_DynamicTick" or "Adv_TRIM"
+                                      or "Priv_Telemetry" or "Priv_TelemetryTasks" or "Priv_DiagTrack"
                                       or "Priv_Feedback" or "Priv_WER" or "Game_CPUPriority"
                                       or "Priv_AppCompatTelemetry" or "Sec_ShowExt")
                         // Net_DoH would swap the DNS provider (breaks VPN / split-DNS); ReservedStorage matters when a dev disk fills
                         && e.tweakKey is not ("Perf_WSearch" or "Perf_Hibernate" or "Game_DVR" or "Game_HAGS"
-                                              or "Game_FSO" or "Game_GameMode" or "Game_NvidiaTelemetry"
+                                              or "Game_FSO" or "Game_GameMode"
                                               or "Net_DoH" or "Perf_ReservedStorage" or "Resp_TaskbarClean"),
                     "Dev Machine — max performance, keeps Search & Hibernate", Color.FromArgb(167, 139, 250)),
                 _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown preset")
@@ -693,7 +765,7 @@ namespace Win11Optimizer
                     // to defaultOn the first time a tile is ever created.
                     var tile = new tweakTile(entry)
                     {
-                        isChecked = _selectionState.TryGetValue(entry.tweakKey, out var wasChecked) ? wasChecked : entry.defaultOn
+                        isChecked = _selectionState.TryGetValue(entry.tweakKey, out var wasChecked) ? wasChecked : tweakCatalog.recommendedOn(entry, hardware.hasBattery)
                     };
                     // Applied by the app in a previous session
                     if (appliedState.isApplied(entry.tweakKey)) tile.setApplied(appliedSource.appliedByApp);
@@ -737,7 +809,8 @@ namespace Win11Optimizer
             _selCountLabel.Text = selected.Count == 0
                 ? "No tweaks selected"
                 : $"{selected.Count} tweak{(selected.Count == 1 ? "" : "s")} selected" + (hidden > 0 ? $"  ({hidden} hidden by search)" : "");
-            _undoBtn.Enabled = !_isRunning && selected.Any(t => tweakEngine.hasBackup(t.entry.category));
+            _undoBtn.Enabled    = !_isRunning && selected.Any(canUndo);
+            _previewBtn.Enabled = !_isRunning && selected.Count > 0;
         }
 
         // Scans the live system state for each tile in the background. Tiles already applied by
@@ -872,6 +945,10 @@ namespace Win11Optimizer
             _undoBtn = new flatButton("↩ Undo Selected", theme.surface2) { Size = new Size(Dpi.S(150), Dpi.S(36)), Enabled = false };
             _undoBtn.Click += onUndoClicked;
 
+            // Dry run: lists every registry value, command and power setting the selection would change
+            _previewBtn = new flatButton("👁 Preview Changes", theme.surface2) { Size = new Size(Dpi.S(150), Dpi.S(26)), ForeColor = theme.textSec, Enabled = false };
+            _previewBtn.Click += onPreviewClicked;
+
             var clearBtn = new flatButton("Clear Selection", theme.surface2) { Size = new Size(Dpi.S(130), Dpi.S(36)) };
             clearBtn.Click += (s, e) => setAllInView(false);
 
@@ -908,6 +985,7 @@ namespace Win11Optimizer
             _rebootBadge.Click += (s, e) =>
             {
                 string msg = (_pendingReboot.Count   > 0 ? "Waiting on a REBOOT:" + bullets(_pendingReboot) + "\n\n" : "")
+                           + (_pendingSignOut.Count  > 0 ? "Waiting on a SIGN-OUT:" + bullets(_pendingSignOut) + "\n\n" : "")
                            + (_pendingExplorer.Count > 0 ? "Waiting on an EXPLORER RESTART:" + bullets(_pendingExplorer) : "");
                 if (msg.Length > 0)
                     MessageBox.Show(msg.TrimEnd(), "Pending Changes", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -921,12 +999,8 @@ namespace Win11Optimizer
             {
                 var keys = tweakProfile.import();
                 if (keys == null) return;
-                showAllTweaks();
-                clearSearch();
-                var keySet = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
-                foreach (var t in _tiles) t.isChecked = keySet.Contains(t.entry.tweakKey);
+                selectOnly(keys);   // import already swapped retired keys for their replacements
                 setStatus($"Profile imported — {_tiles.Count(t => t.isChecked)} tweaks selected.", theme.accent);
-                updateSelCount();
             };
 
             _lockWhileRunning = new Control[] { clearBtn, exportBtn, importBtn };
@@ -942,13 +1016,14 @@ namespace Win11Optimizer
                 logToggle.Location   = new Point(r - Dpi.S(76), Dpi.S(12));
                 explorerBtn.Location = new Point(r - Dpi.S(76) - Dpi.S(6) - explorerBtn.Width, Dpi.S(12));
                 godModeBtn.Location  = new Point(explorerBtn.Left - Dpi.S(6) - godModeBtn.Width, Dpi.S(12));
-                _progOuter.Width     = Math.Max(Dpi.S(200), r - Dpi.S(96) - Dpi.S(12) - explorerBtn.Width - godModeBtn.Width);
+                _previewBtn.Location = new Point(godModeBtn.Left - Dpi.S(6) - _previewBtn.Width, Dpi.S(12));
+                _progOuter.Width     = Math.Max(Dpi.S(160), _previewBtn.Left - Dpi.S(12) - _progOuter.Left);
             };
 
             _bottomBar.Controls.AddRange(new Control[]
             {
                 _progOuter, _statusLabel, _selCountLabel, _rebootBadge, _restoreChk,
-                _undoBtn, clearBtn, exportBtn, importBtn, _runBtn, logToggle, explorerBtn, godModeBtn
+                _undoBtn, clearBtn, exportBtn, importBtn, _runBtn, logToggle, explorerBtn, godModeBtn, _previewBtn
             });
         }
 
@@ -1092,7 +1167,7 @@ namespace Win11Optimizer
             setRunning(true, "⏳ Running...");
             var results = new List<tweakEngine.tweakResult>();
             var tileOk  = new Dictionary<tweakTile, bool>();
-            List<string> needReboot = new(), needExplorer = new();
+            List<string> needReboot = new(), needSignOut = new(), needExplorer = new();
             int ran = 0;
             try
             {
@@ -1100,10 +1175,14 @@ namespace Win11Optimizer
                 bool rpCreated = false;
                 if (_restoreChk.Checked)
                 {
-                    setStatus("Creating System Restore Point…", theme.warning);
-                    appendLog("🛡 Creating System Restore Point…");
-                    rpCreated = await Task.Run(() => tweakEngine.createRestorePoint("Win11Optimizer — before tweaks"));
-                    appendLog(rpCreated ? "🛡 Restore Point created." : "⚠ Restore Point failed or skipped.");
+                    var rp = await createRestorePointAsync();
+                    if (rp == null)
+                    {
+                        appendLog("✘ Run cancelled — no restore point.");
+                        setStatus("Run cancelled.", theme.textSec);
+                        return;
+                    }
+                    rpCreated = rp.status == tweakEngine.restorePointStatus.created;
                 }
 
                 setProgress(0, selected.Count);
@@ -1163,14 +1242,11 @@ namespace Win11Optimizer
                 setStatus($"Complete — {pass} succeeded, {fail} failed.", fail == 0 ? theme.success : theme.warning);
 
                 // Classify exactly what's pending instead of a blanket "reboot recommended"
-                (needReboot, needExplorer) = rebootInfo.split(done.Select(t => t.entry));
-                _pendingReboot.AddRange(needReboot.Except(_pendingReboot).ToList());
-                _pendingExplorer.AddRange(needExplorer.Except(_pendingExplorer).ToList());
-                refreshRebootBadge();
+                (needReboot, needSignOut, needExplorer) = notePending(done.Select(t => t.entry));
+                string pendingNote = pendingSummary(needReboot, needSignOut, needExplorer);
 
-                string pendingNote = needReboot.Count   > 0 ? $" {needReboot.Count} tweak(s) need a reboot."
-                                   : needExplorer.Count > 0 ? $" {needExplorer.Count} tweak(s) need an Explorer restart."
-                                   : " No reboot needed.";
+                // Anything just re-applied is no longer "undone by Windows"
+                if (_drift != null && _drift.reverted.RemoveAll(t => succeeded.Any(x => x.entry.tweakKey == t.tweakKey)) > 0) refreshDriftBadge();
                 appendLog($"══ COMPLETE: {pass} succeeded, {fail} failed.{pendingNote} ══");
 
                 changeLog.addEntry(new changeLog.runEntry
@@ -1185,51 +1261,221 @@ namespace Win11Optimizer
             finally { setRunning(false, runText); }
 
             if (IsDisposed) return;
-            // Only nag about rebooting when something applied actually needs one
-            if (needReboot.Count > 0) promptReboot(needReboot);
-            else if (needExplorer.Count > 0 && MessageBox.Show(
-                         $"{needExplorer.Count} tweak(s) take effect after an Explorer restart.\n\n" +
+            promptPending(needReboot, needSignOut, needExplorer);
+        }
+
+        // ── RESTART LEVELS ────────────────────────────────────────────────
+        // Records what a batch of applied (or undone) tweaks is waiting on and refreshes the badge
+        private (List<string> reboot, List<string> signOut, List<string> explorer) notePending(IEnumerable<tweakEntry> entries)
+        {
+            var (reboot, signOut, explorer) = rebootInfo.split(entries);
+            _pendingReboot.AddRange(reboot.Except(_pendingReboot).ToList());
+            _pendingSignOut.AddRange(signOut.Except(_pendingSignOut).ToList());
+            _pendingExplorer.AddRange(explorer.Except(_pendingExplorer).ToList());
+            refreshRebootBadge();
+            return (reboot, signOut, explorer);
+        }
+
+        private static string pendingSummary(List<string> reboot, List<string> signOut, List<string> explorer) =>
+            reboot.Count   > 0 ? $" {reboot.Count} tweak(s) need a reboot."
+          : signOut.Count  > 0 ? $" {signOut.Count} tweak(s) need you to sign out."
+          : explorer.Count > 0 ? $" {explorer.Count} tweak(s) need an Explorer restart."
+          : " No restart needed.";
+
+        // Asks for the strongest restart that's needed — a reboot also covers sign-out and Explorer,
+        // and signing out also restarts Explorer — so you're only ever asked once.
+        private void promptPending(List<string> reboot, List<string> signOut, List<string> explorer)
+        {
+            if (reboot.Count > 0) promptReboot(reboot);
+            else if (signOut.Count > 0) promptSignOut(signOut);
+            else if (explorer.Count > 0 && MessageBox.Show(
+                         $"{explorer.Count} tweak(s) take effect after an Explorer restart.\n\n" +
                          "Restart Explorer now? (Taskbar and folder windows reload — other apps are unaffected.)",
                          "Explorer Restart", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                          MessageBoxDefaultButton.Button1) == DialogResult.Yes)
                 restartExplorer();
         }
 
+        private void promptSignOut(List<string> pendingNames)
+        {
+            string list = pendingNames.Count <= 6
+                ? "\n\nWaiting on the sign-out:" + bullets(pendingNames)
+                : $"\n\n{pendingNames.Count} applied tweaks are waiting on the sign-out.";
+            if (MessageBox.Show($"Some tweaks take effect the next time you sign in.{list}\n\n" +
+                                "Sign out now? Save your work in other apps first — they will be closed.",
+                    "Sign Out Required", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+            if (!signOutHelper.signOut(out string err)) appendLog($"✘ Sign-out failed: {err}");
+        }
+
+        // ── RESTORE POINT ─────────────────────────────────────────────────
+        // Returns the result to carry on with, or null when the user cancelled the run. A failed
+        // restore point used to be logged as "failed or skipped" while the run went ahead anyway.
+        private async Task<tweakEngine.restorePointResult> createRestorePointAsync()
+        {
+            bool triedEnabling = false;
+            while (true)
+            {
+                setStatus("Creating System Restore Point…", theme.warning);
+                appendLog("🛡 Creating System Restore Point…");
+                var rp = await Task.Run(() => tweakEngine.createRestorePoint("Win11Optimizer — before tweaks"));
+                if (rp.ok)
+                {
+                    appendLog("🛡 " + rp.detail);
+                    return rp;
+                }
+                appendLog("⚠ Restore point failed: " + rp.detail);
+
+                switch (askRestorePointFailed(rp.detail, offerEnable: !triedEnabling))
+                {
+                    case restorePointChoice.enableAndRetry:
+                        triedEnabling = true;
+                        setStatus("Turning on System Protection…", theme.warning);
+                        string err = null;
+                        if (await Task.Run(() => tweakEngine.enableSystemProtection(out err))) appendLog("🛡 System Protection turned on for the system drive.");
+                        else appendLog($"✘ Couldn't turn on System Protection: {err}");
+                        continue;
+                    case restorePointChoice.retry:
+                        continue;
+                    case restorePointChoice.continueWithout:
+                        appendLog("⚠ Continuing without a restore point (your choice).");
+                        return rp;
+                    default:
+                        return null;
+                }
+            }
+        }
+
+        private enum restorePointChoice { cancel, enableAndRetry, retry, continueWithout }
+
+        private restorePointChoice askRestorePointFailed(string reason, bool offerEnable)
+        {
+            var enable   = new TaskDialogCommandLinkButton("Turn on System Protection and try again",
+                               "Enables restore points for the system drive (uses a few % of the disk), then retries.");
+            var retry    = new TaskDialogCommandLinkButton("Try again");
+            var proceed  = new TaskDialogCommandLinkButton("Continue without a restore point",
+                               "Every change is still backed up for Undo, but you won't have a Windows restore point to fall back on.");
+            var cancel   = new TaskDialogCommandLinkButton("Cancel the run", "Nothing is changed.");
+
+            var page = new TaskDialogPage
+            {
+                Caption = "Win11 Optimizer", Icon = TaskDialogIcon.Warning,
+                Heading = "The System Restore Point couldn't be created",
+                Text    = reason + "\n\nA restore point lets you roll the whole system back if something goes wrong.",
+                AllowCancel = true, DefaultButton = cancel,
+            };
+            if (offerEnable) page.Buttons.Add(enable); else page.Buttons.Add(retry);
+            page.Buttons.Add(proceed);
+            page.Buttons.Add(cancel);
+
+            var clicked = TaskDialog.ShowDialog(this, page, TaskDialogStartupLocation.CenterOwner);
+            return clicked == enable  ? restorePointChoice.enableAndRetry
+                 : clicked == retry   ? restorePointChoice.retry
+                 : clicked == proceed ? restorePointChoice.continueWithout
+                 : restorePointChoice.cancel;
+        }
+
+        // ── PREVIEW (DRY RUN) ─────────────────────────────────────────────
+        private async void onPreviewClicked(object sender, EventArgs e)
+        {
+            if (_isRunning) return;
+            var selected = _tiles.Where(t => t.isChecked).OrderBy(t => tweakCatalog.orderOf(t.entry.category)).Select(t => t.entry).ToList();
+            if (selected.Count == 0) return;
+
+            setRunning(true);
+            setStatus($"Previewing {selected.Count} tweak(s)… nothing is being changed", theme.warning);
+            List<(tweakEntry entry, List<string> changes)> plan;
+            try { plan = await Task.Run(() => tweakEngine.preview(selected)); }
+            catch (Exception ex)
+            {
+                sessionLog.write("PREVIEW", ex);
+                appendLog($"✘ Preview failed: {ex.Message}");
+                return;
+            }
+            finally { setRunning(false); }
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"Dry run of {selected.Count} tweak(s) on this PC — nothing below has been changed.");
+            sb.AppendLine("Lines show what each tweak would write, and what it is set to now.").AppendLine();
+            string lastCat = null;
+            foreach (var (entry, changes) in plan)
+            {
+                if (entry.category != lastCat) { sb.AppendLine($"┌─ {entry.category.ToUpper()}"); lastCat = entry.category; }
+                string level = rebootInfo.of(entry.tweakKey) switch
+                {
+                    restartLevel.reboot   => "  [needs reboot]",
+                    restartLevel.signOut  => "  [needs sign-out]",
+                    restartLevel.explorer => "  [needs Explorer restart]",
+                    _                     => ""
+                };
+                sb.AppendLine($"│ ▸ {entry.name}{level}{(entry.category == "Bloatware" ? "  [can't be undone]" : "")}");
+                foreach (var c in changes.DefaultIfEmpty("(nothing to change)")) sb.AppendLine($"│     {c}");
+            }
+            sb.AppendLine("└─");
+
+            setStatus("Preview ready.", theme.textSec);
+            if (reportDialog.show(this, "Preview Changes", $"// PREVIEW — {selected.Count} TWEAK(S), NOTHING CHANGED YET", sb.ToString(),
+                    ("run", runText.Trim(), true), ("close", "Close", false)) == "run")
+                onRunClicked(this, EventArgs.Empty);
+        }
+
+        // A tile can be undone when its own tweak has backups (1.6.0+), or when its category still
+        // holds per-category backups an older version wrote.
+        private static bool canUndo(tweakTile t) =>
+            tweakEngine.canUndo(t.entry.tweakKey) || tweakEngine.hasLegacyBackup(t.entry.category);
+
         private async void onUndoClicked(object sender, EventArgs e)
         {
             if (_isRunning) return;
 
-            var undoCats = _tiles.Where(t => t.isChecked && tweakEngine.hasBackup(t.entry.category))
-                                 .Select(t => t.entry.category).Distinct().ToList();
-            if (undoCats.Count == 0) return;
+            var checkedTiles = _tiles.Where(t => t.isChecked).ToList();
+            var tweakKeys    = checkedTiles.Where(t => tweakEngine.canUndo(t.entry.tweakKey)).Select(t => t.entry.tweakKey).ToList();
+            var legacyCats   = checkedTiles.Select(t => t.entry.category).Distinct().Where(tweakEngine.hasLegacyBackup).ToList();
+            if (tweakKeys.Count == 0 && legacyCats.Count == 0) return;
 
-            // Undo restores a whole category, not individual tiles — say so before doing it
-            if (MessageBox.Show(
-                    "Undo restores every tweak this app changed in:\n" + bullets(undoCats) +
-                    "\n\n(not just the tiles you have selected). Continue?",
-                    "Undo Tweaks", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
+            var names = tweakKeys.Select(k => tweakCatalog.byKey(k)?.name ?? k).ToList();
+            string msg = (names.Count > 0 ? $"Undo {names.Count} tweak(s):" + bullets(names.Take(12)) + (names.Count > 12 ? $"\n  … and {names.Count - 12} more" : "") : "")
+                       + (legacyCats.Count > 0
+                           ? (names.Count > 0 ? "\n\n" : "") + "These categories were applied by an older version, which kept one backup per category, " +
+                             "so everything it changed in them is undone together:" + bullets(legacyCats)
+                           : "")
+                       + "\n\nContinue?";
+            if (MessageBox.Show(msg, "Undo Tweaks", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             setRunning(true);
+            var undone = new List<string>();
+            List<string> needReboot = new(), needSignOut = new(), needExplorer = new();
             try
             {
-                foreach (var cat in undoCats)
+                foreach (var key in tweakKeys)
                 {
-                    appendLog($"↩ Undoing {cat}…");
-                    var res = await Task.Run(() => tweakEngine.undo(cat));
+                    string name = tweakCatalog.byKey(key)?.name ?? key;
+                    appendLog($"↩ Undoing {name}…");
+                    var res = await Task.Run(() => tweakEngine.undoTweak(key));
+                    foreach (var r in res) appendLog(r.success ? $"  ✔  {r.name}" : $"  ✘  {r.name}: {r.error}");
+                    undone.Add(key);
+                }
+                foreach (var cat in legacyCats)
+                {
+                    appendLog($"↩ Undoing everything an older version changed in {cat}…");
+                    var res = await Task.Run(() => tweakEngine.undoLegacyCategory(cat));
                     foreach (var r in res.Where(r => !r.success)) appendLog($"  ✘  {r.name}: {r.error}");
                     appendLog($"  ↩ {cat} done — {res.Count(r => r.success)} restored, {res.Count(r => !r.success)} failed.");
+                    undone.AddRange(tweakCatalog.allKeysIn(cat));
                 }
 
-                setStatus("Undo complete. Reboot recommended.", theme.success);
-                // The whole category was restored, so clear applied state for every tweak in it —
-                // not only the tiles that happened to be checked.
-                appliedState.markUndone(tweakCatalog.all.Where(t => undoCats.Contains(t.category)).Select(t => t.tweakKey).ToList());
-                foreach (var t in _tiles.Where(t => undoCats.Contains(t.entry.category)))
+                appliedState.markUndone(undone);
+                var undoneSet = new HashSet<string>(undone, StringComparer.OrdinalIgnoreCase);
+                foreach (var t in _tiles.Where(t => undoneSet.Contains(t.entry.tweakKey)))
                 {
                     t.setApplied(appliedSource.none);
                     t.setStatus(tileStatus.none);
                 }
+                if (_drift != null && _drift.reverted.RemoveAll(t => undoneSet.Contains(t.tweakKey)) > 0) refreshDriftBadge();
+
+                // Undoing needs the same restart as applying did
+                (needReboot, needSignOut, needExplorer) = notePending(undone.Select(tweakCatalog.byKey).Where(t => t != null));
+                setStatus("Undo complete." + pendingSummary(needReboot, needSignOut, needExplorer), theme.success);
             }
             catch (Exception ex)
             {
@@ -1237,6 +1483,8 @@ namespace Win11Optimizer
                 appendLog($"✘ Undo aborted: {ex.Message}");
             }
             finally { setRunning(false); }
+
+            if (!IsDisposed) promptPending(needReboot, needSignOut, needExplorer);
         }
 
         // ── STATUS / LOG ──────────────────────────────────────────────────
@@ -1331,6 +1579,7 @@ namespace Win11Optimizer
         {
             var parts = new List<string>();
             if (_pendingReboot.Count   > 0) parts.Add($"{_pendingReboot.Count} awaiting reboot");
+            if (_pendingSignOut.Count  > 0) parts.Add($"{_pendingSignOut.Count} awaiting sign-out");
             if (_pendingExplorer.Count > 0) parts.Add($"{_pendingExplorer.Count} awaiting Explorer restart");
             _rebootBadge.Text    = "⚠ " + string.Join("  ·  ", parts) + "  (click for list)";
             _rebootBadge.Visible = parts.Count > 0;

@@ -22,7 +22,7 @@ namespace Win11Optimizer
             e("Performance","⚡",true,"Perf_PowerPlan",
                 "Maximum Performance Power Plan",
                 "Switches to the Ultimate Performance plan (High Performance where that isn't offered)",
-                "Runs: powercfg -duplicatescheme + -setactive for Ultimate Performance (e9a42b02-…), falling back to High Performance (8c5e7fda-…)\nUltimate Performance removes the micro-latency of CPU/core power-state transitions. It raises idle power draw, so skip it on laptops. Undo switches back to Balanced."),
+                "Runs: powercfg -duplicatescheme + -setactive for Ultimate Performance (e9a42b02-…), falling back to High Performance (8c5e7fda-…)\nUltimate Performance removes the micro-latency of CPU/core power-state transitions. It raises idle power draw, so skip it on laptops. Undo switches back to the plan you had before."),
             e("Performance","🔋",true,"Perf_PowerThrottle",
                 "Disable Power Throttling",
                 "Prevents Windows throttling background CPU usage",
@@ -41,8 +41,8 @@ namespace Win11Optimizer
                 "Sets HKCU\\...\\Explorer\\Serialize → StartupDelayInMSec = 0"),
             e("Performance","🖼",true,"Perf_VisualFX",
                 "Visual Effects: Best Performance",
-                "Turns off animations, shadows and fancy rendering",
-                "Sets HKCU\\...\\VisualEffects → VisualFXSetting = 2"),
+                "Turns off animations, fades and shadows (ClearType stays on)",
+                "Sets VisualFXSetting = 2, clears the animation/fade/shadow bits in UserPreferencesMask, MinAnimate = 0, TaskbarAnimations = 0, ListviewShadow = 0\nVisualFXSetting alone only changes which option the Performance Options dialog shows; the effects themselves live in UserPreferencesMask. Only the bits Windows' own best-performance preset clears are touched. Takes effect after you sign out."),
             e("Performance","📁",true,"Perf_NtfsLastAccess",
                 "Disable NTFS Last-Access Timestamps",
                 "Reduces filesystem writes on every file read",
@@ -80,10 +80,6 @@ namespace Win11Optimizer
                 "Disable Bing in Start Menu",
                 "Removes web search results from the Start search bar",
                 "Sets DisableSearchBoxSuggestions = 1 + BingSearchEnabled = 0"),
-            e("Privacy","🎙",true,"Priv_Cortana",
-                "Disable Cortana Consent",
-                "Turns off Cortana data collection consent flag",
-                "Sets CortanaConsent = 0 in HKCU\\...\\Search"),
             e("Privacy","📊",true,"Priv_ActivityFeed",
                 "Disable Activity Feed",
                 "Stops Windows logging app and file activity history",
@@ -116,10 +112,6 @@ namespace Win11Optimizer
                 "Disable Feedback Requests",
                 "Prevents Windows asking you to rate/review features",
                 "Sets NumberOfSIUFInPeriod = 0 in HKCU\\...\\Siuf\\Rules"),
-            e("Privacy","💬",true,"Priv_ChatIcon",
-                "Disable Chat / Teams Taskbar Icon",
-                "Removes the Teams/Chat pinned icon from the taskbar",
-                "Sets TaskbarMn = 0 in Explorer Advanced"),
             e("Privacy","🤖",true,"Priv_Recall",
                 "Disable Windows Recall",
                 "Kills AI screenshot feature on Copilot+ PCs (no-op otherwise)",
@@ -128,10 +120,10 @@ namespace Win11Optimizer
                 "Disable Windows Copilot",
                 "Blocks Copilot from launching and removes its background presence",
                 "Sets TurnOffWindowsCopilot = 1 in both machine and user WindowsCopilot policy keys\nStops the Copilot app/sidebar from being invoked system-wide. Does not remove the taskbar icon by itself — combine with the taskbar setting if you want it gone visually too."),
-            e("Privacy","🚫",true,"Priv_HostsBlock",
+            e("Privacy","🚫",false,"Priv_HostsBlock",
                 "Block Telemetry Hosts",
-                "Adds 35 Microsoft telemetry domains to the hosts file (0.0.0.0)",
-                "Appends 35 entries to C:\\Windows\\System32\\drivers\\etc\\hosts\nNote: Microsoft Defender may flag this as SettingsModifier:Win32/HostsFileHijack and offer to revert it — that's expected for any hosts-file telemetry block."),
+                $"Adds {tweakEngine.telemetryHosts.Length} Microsoft telemetry domains to the hosts file (0.0.0.0). Off by default",
+                $"Appends {tweakEngine.telemetryHosts.Length} entries to C:\\Windows\\System32\\drivers\\etc\\hosts\nOnly names Windows really looks up — no Windows Update hosts, and no CDN redirect targets (a hosts file can't block those). Re-applying replaces the older 35-entry list. Off by default because Microsoft Defender flags hosts-file edits as SettingsModifier:Win32/HostsFileHijack and may offer to revert it."),
 
             e("Responsiveness","🖱",true,"Resp_MenuDelay",
                 "Instant Menu Show",
@@ -186,19 +178,11 @@ namespace Win11Optimizer
                 "Disable Fullscreen Optimisations",
                 "Forces exclusive fullscreen for lower input latency",
                 "Sets GameDVR_FSEBehaviorMode = 2, GameDVR_HonorUserFSEBehaviorMode = 1"),
-            e("Gaming","🎯",false,"Game_GPUPower",
-                "GPU Power: Prefer Maximum Performance",
-                "Sets D3D power policy to never downclock the GPU",
-                "Sets PerfLevelSrc = 0x3322 in the D3D GPU class driver key, and 'Turn off display after' = Never while plugged in\nThe old display timeout is saved and restored by Undo."),
-            e("Gaming","🟢",false,"Game_NvidiaTelemetry",
-                "Disable NVIDIA Telemetry Services",
-                "Stops NvTelemetryContainer & NvDisplayContainerLS phoning home",
-                "Disables services NvTelemetryContainer, NvDisplayContainerLS + 3 NVIDIA scheduled tasks"),
 
             e("Network","📶",false,"Net_Nagle",
-                "Disable Nagle's Algorithm",
-                "Reduces TCP packet buffering — lowers game ping",
-                "Sets TcpAckFrequency = 1, TCPNoDelay = 1 on all network adapter subkeys"),
+                "Disable Delayed ACK",
+                "ACKs every TCP packet straight away — can lower ping in older online games",
+                "Sets TcpAckFrequency = 1 on every TCP/IP interface (each one's old value is backed up)\nThe 'Nagle tweak'. TCPNoDelay is no longer set: the TCP stack ignores it in the registry, because Nagle is switched off per socket by the app itself."),
             e("Network","🔁",false,"Net_RSS",
                 "Enable Receive-Side Scaling",
                 "Spreads network processing across CPU cores",
@@ -267,8 +251,8 @@ namespace Win11Optimizer
                 "Sets NoDriveTypeAutoRun = 0xFF at user + machine scope, blocks autorun.inf via IniFileMapping"),
             e("Security","🖥",false,"Sec_RDP",
                 "Disable Remote Desktop (RDP)",
-                "Refuses all inbound RDP connections, closes firewall rule",
-                "Sets fDenyTSConnections = 1 + disables 'Remote Desktop' firewall rule group"),
+                "Refuses all inbound RDP connections and closes its firewall rules",
+                "Sets fDenyTSConnections = 1 + disables the Remote Desktop firewall rules that are on\nThe rule group is found by its resource ID, so it works on every display language. The rules that were on are saved, and Undo turns exactly those back on."),
             e("Security","🪟",false,"Sec_SMBv1",
                 "Disable SMBv1",
                 "Removes the WannaCry/EternalBlue-vulnerable SMBv1 protocol",
@@ -276,32 +260,20 @@ namespace Win11Optimizer
             e("Security","📡",false,"Sec_NetBIOS",
                 "Disable NetBIOS over TCP/IP",
                 "Stops NetBIOS on all adapters — prevents NBNS poisoning",
-                "Runs SetTcpipNetbios(2) on all WMI network adapter configs\nNetBIOS broadcasts your machine name on the network and is a vector for NBNS/LLMNR poisoning attacks. No practical use on modern networks."),
+                "Runs SetTcpipNetbios(2) on every adapter configuration (CIM)\nNetBIOS broadcasts your machine name on the network and is a vector for NBNS/LLMNR poisoning attacks. No practical use on modern networks."),
             e("Security","🛡",false,"Sec_Defender",
                 "Ensure Defender Real-Time Protection",
                 "Forces Defender real-time monitoring ON via policy + cmdlet",
                 "Sets DisableAntiSpyware = 0, DisableRealtimeMonitoring = 0 + runs Set-MpPreference -DisableRealtimeMonitoring $false"),
 
-            adv("⚙","ProcessorScheduling","Adv_ProcessorScheduling",
-                "Processor Scheduling: Programs",
-                "Win32PrioritySeparation=38, max foreground CPU boost",
-                "Sets Win32PrioritySeparation = 38 in PriorityControl"),
             adv("⏱","DisableDynamicTick","Adv_DynamicTick",
                 "Disable Dynamic Tick",
                 "Forces constant high-res IRQ8 timer, reduces micro-stutter",
                 "Runs: bcdedit /set disabledynamictick yes"),
-            adv("🔥","DisableCpuThrottling","Adv_CPUThrottle",
-                "Disable CPU Throttling",
-                "Prevents Windows pulling background process CPU clocks",
-                "Sets ValueMax = 0 in THROTTLE_POLICY key + powercfg PERFAUTONOMOUS = 0"),
             adv("💾","EnableTrim","Adv_TRIM",
                 "Ensure SSD TRIM Enabled",
                 "Sets disabledeletenotify=0, keeps SSD write speeds consistent",
                 "Runs: fsutil behavior set disabledeletenotify 0"),
-            adv("🎨","AggressiveAnimations","Adv_Animations",
-                "Aggressive Animation Disabling",
-                "Kills UserPreferencesMask, TaskbarAnim, MinAnimate bits",
-                "Sets UserPreferencesMask binary value + TaskbarAnimations = 0, MinAnimate = 0, ListviewShadow = 0"),
 
             // ── New Advanced tweaks (route through applyTweak via tweakKey) ───────────────────
             e("Advanced","🅿️",false,"Adv_CoreParking",
@@ -505,10 +477,6 @@ namespace Win11Optimizer
                 "Remove Copilot App",
                 "Uninstalls the Copilot app and its provider package",
                 "Runs Remove-AppxPackage for *Microsoft.Copilot*, *Windows.Ai.Copilot* (user + provisioned)\n⚠ Cannot be undone — reinstall from Microsoft Store if needed."),
-            e("Bloatware","🎙",false,"Bloat_Cortana",
-                "Remove Cortana App",
-                "Uninstalls the retired Cortana package",
-                "Runs Remove-AppxPackage for *549981C3F5F10* (user + provisioned)\n⚠ Cannot be undone — reinstall from Microsoft Store if needed."),
             e("Bloatware","❓",false,"Bloat_HelpApps",
                 "Remove Get Help, Tips & Feedback Hub",
                 "Removes the built-in help, getting-started and feedback apps",
@@ -712,6 +680,78 @@ namespace Win11Optimizer
                 "Turns off wake-on-packet and lets idle adapters power down",
                 "PowerShell: Set-NetAdapterPowerManagement → WakeOnMagicPacket = Disabled, WakeOnPattern = Disabled, DeviceSleepOnDisconnect = Enabled on each physical adapter (only where the driver supports it)\nStops stray network traffic waking a sleeping laptop in your bag. Each adapter's original values are saved for Undo. Breaks Wake-on-LAN."),
         };
+
+        // Windows 11-only tweaks: the first build each one does anything on. On Windows 10 (or an
+        // older 11) the tile is greyed out with the reason, and the CLI skips it.
+        private static readonly Dictionary<string, int> minBuilds = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Perf_Widgets"]        = 22000, ["Resp_ClassicContext"] = 22000, ["Resp_ContextCleanup"] = 22000,
+            ["Priv_PaintAI"]        = 22000, ["Priv_NotepadAI"]      = 22000,
+            ["Perf_TimerRes"]       = 22621,   // 22H2 made background timer requests per-process
+            ["Resp_HideGallery"]    = 22621,   // Gallery arrived in 22H2 Moment 4
+            ["Resp_EndTask"]        = 22631, ["Resp_SettingsHome"]  = 22631,   // 23H2
+            ["Priv_Recall"]         = 26100, ["Priv_ClickToDo"]     = 26100,   // 24H2 Copilot+ features
+        };
+
+        static tweakCatalog()
+        {
+            foreach (var t in all)
+                if (minBuilds.TryGetValue(t.tweakKey, out int b)) t.minBuild = b;
+        }
+
+        // ── RETIRED TWEAKS ────────────────────────────────────────────────────
+        // Tiles removed from the catalog. A profile that still lists one loads its replacement (or
+        // skips it), and backups an older version made for it still undo with its old category.
+        public static readonly Dictionary<string, (string category, string replacement, string why)> retired = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Priv_Cortana"]            = ("Privacy",  null, "Cortana has been removed from Windows"),
+            ["Priv_ChatIcon"]           = ("Privacy",  null, "Chat was removed from the Windows 11 taskbar in 23H2"),
+            ["Bloat_Cortana"]           = ("Bloatware", null, "Cortana has been removed from Windows"),
+            ["Game_GPUPower"]           = ("Gaming",   null, "Current GPU drivers ignore PerfLevelSrc"),
+            ["Game_NvidiaTelemetry"]    = ("Gaming",   null, "Disabling NvDisplayContainerLS breaks NVIDIA Control Panel, and NvTelemetryContainer no longer ships"),
+            ["Adv_ProcessorScheduling"] = ("Advanced", "Game_CPUPriority",   "Same setting as Gaming → CPU Foreground Priority Boost"),
+            ["Adv_CPUThrottle"]         = ("Advanced", "Perf_PowerThrottle", "Set a power-plan range backwards and turned off the CPU's own clock management"),
+            ["Adv_Animations"]          = ("Advanced", "Perf_VisualFX",      "Merged into Performance → Visual Effects: Best Performance"),
+        };
+
+        private static readonly Dictionary<string, tweakEntry> _byKey = all.ToDictionary(t => t.tweakKey, StringComparer.OrdinalIgnoreCase);
+        public static tweakEntry byKey(string key) => key != null && _byKey.TryGetValue(key, out var t) ? t : null;
+
+        // Current keys plus retired ones, for undoing backups that are still filed under a category
+        public static IEnumerable<string> allKeysIn(string category) =>
+            all.Where(t => t.category == category).Select(t => t.tweakKey)
+               .Concat(retired.Where(r => r.Value.category == category).Select(r => r.Key));
+
+        // Turns a profile's keys into current ones: retired keys become their replacement or are dropped
+        public static (List<string> keys, List<string> notes) resolveKeys(IEnumerable<string> keys)
+        {
+            var outKeys = new List<string>();
+            var notes   = new List<string>();
+            foreach (var k in keys ?? [])
+            {
+                if (retired.TryGetValue(k, out var r))
+                {
+                    if (r.replacement != null) { outKeys.Add(r.replacement); notes.Add($"{k} → {r.replacement} ({r.why})"); }
+                    else notes.Add($"{k} skipped — {r.why}");
+                }
+                else outKeys.Add(k);
+            }
+            return (outKeys.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), notes);
+        }
+
+        // Recommended tweaks that trade battery life for speed (or switch off hibernate-on-critical).
+        // Their tiles already say "skip this on laptops"; on a PC with a battery they start
+        // unchecked and the Recommended preset leaves them out.
+        public static bool costsBattery(string key) => key is "Perf_PowerPlan" or "Perf_Hibernate" or "Perf_MemCompression" or
+            "Perf_PowerThrottle" or "Perf_TimerRes" or "Resp_PlatformTick";
+
+        public static bool recommendedOn(tweakEntry t, bool hasBattery) => t.defaultOn && !(hasBattery && costsBattery(t.tweakKey));
+
+        // Why a tweak can't run on this Windows build, or null
+        public static string buildBlock(tweakEntry t) =>
+            t.minBuild > 0 && winVersion.build > 0 && winVersion.build < t.minBuild
+                ? $"needs Windows 11 build {t.minBuild} or newer (this PC: {winVersion.build})"
+                : null;
 
         // Single display/run order for categories — used by the grid, the run loop and the CLI
         public static readonly string[] categoryOrder =

@@ -149,7 +149,6 @@ namespace Win11Optimizer
                     "Priv_DiagTrack"        => serviceDisabled("DiagTrack"),
                     "Priv_AdvertisingId"    => dw(cuCv + @"\AdvertisingInfo", "Enabled") == 0,
                     "Priv_BingStart"        => dw(cuPol + @"\Explorer", "DisableSearchBoxSuggestions") == 1,
-                    "Priv_Cortana"          => dw(cuCv + @"\Search", "CortanaConsent") == 0,
                     "Priv_ActivityFeed"     => dw(lmPol + @"\Windows\System", "EnableActivityFeed") == 0,
                     "Priv_Location"         => dw(lmPol + @"\Windows\LocationAndSensors", "DisableLocation") == 1,
                     "Priv_Camera"           => dw(lmPol + @"\Windows\AppPrivacy", "LetAppsAccessCamera") == 2,
@@ -157,7 +156,6 @@ namespace Win11Optimizer
                     "Priv_SmartScreen"      => dw(lmPol + @"\Windows\System", "EnableSmartScreen") == 0,
                     "Priv_AppTracking"      => dw(explorerAdvanced, "Start_TrackProgs") == 0,
                     "Priv_Feedback"         => dw(cuSw + @"\Siuf\Rules", "NumberOfSIUFInPeriod") == 0,
-                    "Priv_ChatIcon"         => dw(explorerAdvanced, "TaskbarMn") == 0,
                     "Priv_Recall"           => dw(windowsAiPolicy, "DisableAIDataAnalysis") == 1,
                     "Priv_ClickToDo"        => dw(windowsAiPolicy, "DisableClickToDo") == 1,
                     "Priv_PaintAI"          => new[] { "DisableCocreator", "DisableGenerativeFill", "DisableImageCreator" }.All(n => dw(paintPolicy, n) == 1),
@@ -205,8 +203,6 @@ namespace Win11Optimizer
                     "Game_CPUPriority"      => dw(ctl + @"\PriorityControl", "Win32PrioritySeparation") == 38,
                     "Game_DVR"              => dw(cuCv + @"\GameDVR", "AppCaptureEnabled") == 0,
                     "Game_FSO"              => dw(@"HKEY_CURRENT_USER\System\GameConfigStore", "GameDVR_FSEBehaviorMode") == 2,
-                    "Game_GPUPower"         => dw(gpuClassKey, "PerfLevelSrc") == 0x3322,
-                    "Game_NvidiaTelemetry"  => serviceDisabled("NvTelemetryContainer"),
                     "Game_StickyKeys"       => sz(cuPanel + @"\Accessibility\StickyKeys", "Flags") == "506",
                     "Game_WindowedOpt"      => sz(gpuPrefKey, "DirectXUserGlobalSettings")?.Contains("SwapEffectUpgradeEnable=1", StringComparison.OrdinalIgnoreCase) == true,
 
@@ -229,11 +225,9 @@ namespace Win11Optimizer
                     "Sec_Teredo"            => sz(transitionPolicy, "Teredo_State") == "Disabled",
 
                     // ── ADVANCED ──────────────────────────────────────────────
-                    "Adv_ProcessorScheduling" => dw(ctl + @"\PriorityControl", "Win32PrioritySeparation") == 38,
                     "Adv_MsiMode"           => allGpus(msiSub, "MSISupported", 1),
                     "Adv_IrqAffinity"       => allGpus(affinitySub, "DevicePolicy", 5),
                     "Adv_BoostMode"         => dw(boostModeKey, "Attributes") == 2,
-                    "Adv_Animations"        => dw(explorerAdvanced, "TaskbarAnimations") == 0,
                     "Adv_VbsOff"            => dw(deviceGuard, "EnableVirtualizationBasedSecurity") == 0 && dw(deviceGuard + @"\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled") == 0,
                     "Adv_Mpo"               => dw(dwmKey, "OverlayTestMode") == 5,
 

@@ -2,6 +2,7 @@ obj/
 bin/
 publish/
 installer_output/
+release/
 *.user
 *.suo
 .vs/

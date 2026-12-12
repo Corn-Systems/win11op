@@ -13,9 +13,6 @@ namespace Win11Optimizer
 {
     public static class tweakEngine
     {
-        [DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")] private static extern uint timeBeginPeriod(uint uPeriod);
-        [DllImport("winmm.dll", EntryPoint = "timeEndPeriod")]   private static extern uint timeEndPeriod(uint uPeriod);
-
         // ── RESULTS ───────────────────────────────────────────────────────
         public class tweakResult
         {
@@ -27,8 +24,71 @@ namespace Win11Optimizer
 
         private static readonly List<tweakResult> _results = new();
         public static void clearResults() => _results.Clear();
-        private static void report(string name, bool ok = true, string error = null) =>
+        private static void report(string name, bool ok = true, string error = null)
+        {
             _results.Add(new tweakResult { name = name, success = ok, error = error });
+            // Dry run: a step that described itself with plan() is already listed; anything else it
+            // reports ("already set", "not supported here", a skipped adapter) is worth showing as-is.
+            if (_dryRun)
+            {
+                if (!_planned) _plan.Add(ok ? name : $"✘ {name}: {error}");
+                _planned = false;
+            }
+        }
+
+        // ── DRY RUN ───────────────────────────────────────────────────────
+        // preview() runs the normal apply path with every write swapped for a line describing it.
+        // Reads still happen (current values, adapters, power plan), so the preview shows what
+        // would change on THIS PC, and nothing is backed up, saved or marked applied.
+        private static bool _dryRun, _planned;
+        private static readonly List<string> _plan = new();
+        public static bool isDryRun => _dryRun;
+
+        private static void plan(string line)
+        {
+            _plan.Add(line);
+            _planned = true;
+        }
+
+        public static List<(tweakEntry entry, List<string> changes)> preview(IEnumerable<tweakEntry> entries)
+        {
+            var list = new List<(tweakEntry, List<string>)>();
+            _dryRun = true;
+            try
+            {
+                foreach (var e in entries)
+                {
+                    _plan.Clear();
+                    _planned = false;
+                    clearResults();
+                    apply(e);
+                    list.Add((e, _plan.ToList()));
+                }
+            }
+            finally
+            {
+                _dryRun = _planned = false;
+                _plan.Clear();
+                clearResults();
+                invalidatePower();
+            }
+            return list;
+        }
+
+        private static string describeValue(object v) => v switch
+        {
+            null       => "not set",
+            byte[] b   => BitConverter.ToString(b).Replace('-', ' '),
+            string[] l => string.Join(" | ", l),
+            string s   => $"\"{s}\"",
+            int i      => i < 0 || i > 0xFFFF ? $"0x{i:X8}" : i.ToString(CultureInfo.InvariantCulture),
+            _          => Convert.ToString(v, CultureInfo.InvariantCulture)
+        };
+
+        private static string shortPath(string keyPath) =>
+            keyPath.Replace("HKEY_LOCAL_MACHINE", "HKLM").Replace("HKEY_CURRENT_USER", "HKCU");
+
+        private static string clip(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
 
         // ── REGISTRY PATHS (shared with tweakDetector so apply and detect can't drift) ──
         private  const string lm = "HKEY_LOCAL_MACHINE", cu = "HKEY_CURRENT_USER";
@@ -46,7 +106,6 @@ namespace Win11Optimizer
         internal const string mmProfile        = lm + @"\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
         internal const string dnsParams        = svc + @"\Dnscache\Parameters";
         private  const string displayClassGuid = "{4d36e968-e325-11ce-bfc1-08002be10318}";
-        internal const string gpuClassKey      = ctl + @"\Class\" + displayClassGuid + @"\0000";
         internal const string boostModeKey     = ctl + @"\Power\PowerSettings\" + subProcessor + @"\" + perfBoostMode;
         private  const string classicMenuClsid = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
         internal const string classicMenuKey   = cu + @"\" + classicMenuClsid + @"\InprocServer32";
@@ -85,10 +144,23 @@ namespace Win11Optimizer
         internal const string powerPlanUltimate = "e9a42b02-d5df-448d-aa00-03f14749eb61", powerPlanHigh = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
 
         // ── BACKUP / RESTORE ──────────────────────────────────────────────
+        // Every backup belongs to the tweak that made it, so a single tweak can be undone on its own.
+        // Backups written before 1.6.0 have no TweakKey: they belong to their whole category
+        // ("legacy:<Category>") and undo together, the way they always did.
+        //
+        // Two tweaks can change the same value (the Laptop and Gaming power tweaks share settings,
+        // ContentDeliveryManager values are shared by Privacy and Responsiveness). The second tweak
+        // copies the TRUE original from the first one's backup instead of reading the already-tweaked
+        // value, and Undo only puts a value back once no other applied tweak still relies on it.
+        // That's what used to go wrong with the two Win32PrioritySeparation tiles: whichever ran
+        // second backed up 38 as the "original", and undoing in the wrong order left 38 behind.
         public class backupEntry
         {
             [JsonPropertyName("Category")]
             public string category  { get; set; }
+            [JsonPropertyName("TweakKey")]
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string tweakKey  { get; set; }
             [JsonPropertyName("KeyPath")]
             public string keyPath   { get; set; }
             [JsonPropertyName("ValueName")]
@@ -104,14 +176,22 @@ namespace Win11Optimizer
         private const string powerCfgKind = "PowerCfg";
         // Backups that aren't registry values. keyPath = <PREFIX>\<target>, valueName = what was changed, valueData = the original.
         private const string markerKind = "Marker", dnsKind = "Dns", firewallKind = "Firewall";
-        // One per tweak key a run applied (keyPath = APPLIED\<key>). Undo uses these to revert only
-        // the command-based tweaks that were really applied, not the whole category.
+        private const string schemeKind = "PowerScheme", fwRulesKind = "FirewallRules";
+        // One per tweak a run applied (keyPath = APPLIED\<key>). Undo uses these to run the
+        // command-based reverts (services, tasks, bcdedit…) only for tweaks that really ran.
         private const string appliedKind = "Applied";
         private static readonly List<backupEntry> _backups = new();
-        private static readonly HashSet<string>   _appliedCategories = new(StringComparer.OrdinalIgnoreCase);
-        public static bool hasBackup(string category) => _appliedCategories.Contains(category);
 
         private static bool same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        private static string legacyOwner(string category) => "legacy:" + category;
+        private static string ownerOf(backupEntry b) => b.tweakKey ?? legacyOwner(b.category);
+
+        // ── What can be undone ──
+        public static bool canUndo(string tweakKey) => tweakKey != null && _backups.Exists(b => same(b.tweakKey, tweakKey));
+        public static bool hasLegacyBackup(string category) => _backups.Exists(b => b.tweakKey == null && same(b.category, category));
+        public static List<string> undoableTweaks() => _backups.Where(b => b.tweakKey != null).Select(b => b.tweakKey).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        public static List<string> legacyCategories() => _backups.Where(b => b.tweakKey == null).Select(b => b.category).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         private static (RegistryKey root, string sub) splitPath(string keyPath)
         {
@@ -126,20 +206,44 @@ namespace Win11Optimizer
             }, parts[1]);
         }
 
-        // Only the FIRST backup of a value is kept — re-applying a tweak must not
+        // Only the FIRST backup of a value per tweak is kept — re-applying a tweak must not
         // overwrite the original Windows value with our own tweaked value.
-        private static bool alreadyBackedUp(string category, string keyPath, string valueName) =>
-            _backups.Exists(b => same(b.category, category) && same(b.keyPath, keyPath) && same(b.valueName, valueName));
+        private static bool alreadyBackedUp(string owner, string keyPath, string valueName) =>
+            _backups.Exists(b => same(ownerOf(b), owner) && same(b.keyPath, keyPath) && same(b.valueName, valueName));
 
-        private static void backupRegistry(string category, string keyPath, string valueName)
+        // Kinds that record "this happened" rather than an original value — never shared between tweaks
+        private static bool isMarker(backupEntry b) => b.valueKind is appliedKind or markerKind;
+
+        // Another tweak's backup of the same value, which holds the true original
+        private static backupEntry sharedOriginal(string keyPath, string valueName) =>
+            _backups.FirstOrDefault(b => !isMarker(b) && same(b.keyPath, keyPath) && same(b.valueName, valueName));
+
+        // Another applied tweak still relies on this value staying changed
+        private static bool stillNeeded(backupEntry b) =>
+            !isMarker(b) && _backups.Exists(o => !ReferenceEquals(o, b) && !isMarker(o) && !same(ownerOf(o), ownerOf(b))
+                                                 && same(o.keyPath, b.keyPath) && same(o.valueName, b.valueName));
+
+        private static bool backingUp => !_dryRun && _currentTweak != null;
+
+        private static void addEntry(backupEntry shared, string kind, string keyPath, string valueName, string data, bool existed)
         {
-            if (alreadyBackedUp(category, keyPath, valueName)) return;
-            // Unreadable or absent → recorded as "didn't exist", so Undo deletes the value
-            var entry = new backupEntry
+            _backups.Add(new backupEntry
             {
-                category = category, keyPath = keyPath, valueName = valueName,
-                valueData = "", valueKind = nameof(RegistryValueKind.Unknown)
-            };
+                category  = _currentCategory, tweakKey = _currentTweak, keyPath = keyPath, valueName = valueName,
+                valueKind = shared?.valueKind ?? kind,
+                valueData = shared != null ? shared.valueData : data,
+                existed   = shared?.existed ?? existed
+            });
+        }
+
+        private static void backupRegistry(string keyPath, string valueName)
+        {
+            if (!backingUp || alreadyBackedUp(_currentTweak, keyPath, valueName)) return;
+            if (sharedOriginal(keyPath, valueName) is { } shared) { addEntry(shared, null, keyPath, valueName, null, false); return; }
+
+            // Unreadable or absent → recorded as "didn't exist", so Undo deletes the value
+            string kind = nameof(RegistryValueKind.Unknown), data = "";
+            bool existed = false;
             try
             {
                 var (root, sub) = splitPath(keyPath);
@@ -148,37 +252,56 @@ namespace Win11Optimizer
                 object cur = key?.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                 if (cur != null)
                 {
-                    string kind = key.GetValueKind(valueName).ToString();
-                    string data = cur switch
+                    kind = key.GetValueKind(valueName).ToString();
+                    data = cur switch
                     {
                         byte[] b   => Convert.ToBase64String(b),
                         string[] l => string.Join("\n", l),
                         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),   // DWORD / QWORD
                         _          => cur.ToString()
                     };
-                    (entry.existed, entry.valueKind, entry.valueData) = (true, kind, data);
+                    existed = true;
                 }
             }
             catch (Exception ex) { sessionLog.write("BACKUP READ", ex); }
-            _backups.Add(entry);
+            addEntry(null, kind, keyPath, valueName, data, existed);
         }
 
-        private static void saveBackups() => appPaths.saveJson(appPaths.tweaksBackupFile, _backups, "BACKUP");
+        // Non-registry backups (powercfg, DNS, firewall, adapter power, markers)
+        private static void addBackup(string kind, string prefix, string target, string valueName, string original)
+        {
+            if (!backingUp) return;
+            string keyPath = prefix + @"\" + target;
+            if (alreadyBackedUp(_currentTweak, keyPath, valueName)) return;
+            var shared = kind is appliedKind or markerKind ? null : sharedOriginal(keyPath, valueName);
+            addEntry(shared, kind, keyPath, valueName, original, true);
+        }
+
+        // Remembers that a command-based tweak changed something, so Undo only reverts what it really did
+        private static void recordMarker(string id) => addBackup(markerKind, "MARKER", id, id, "");
+
+        private static void saveBackups()
+        {
+            if (!_dryRun) appPaths.saveJson(appPaths.tweaksBackupFile, _backups, "BACKUP");
+        }
 
         public static void loadBackups()
         {
             var loaded = appPaths.loadJson<List<backupEntry>>(appPaths.tweaksBackupFile, "BACKUP");
             if (loaded == null) return;
             _backups.Clear();
-            _backups.AddRange(loaded);
-            _appliedCategories.UnionWith(loaded.Select(b => b.category));
+            _backups.AddRange(loaded.Where(b => b?.keyPath != null && b.category != null));
         }
 
-        private static List<tweakResult> restoreCategory(string category, HashSet<string> appliedKeys)
+        private static bool _schemeRestored;   // set when an undo put the user's own power plan back
+
+        // Restores every backup one owner (a tweak, or a pre-1.6 category) holds. Applied markers are
+        // collected into appliedKeys so the caller can run the matching command-based reverts.
+        private static List<tweakResult> restoreOwner(string owner, HashSet<string> appliedKeys)
         {
             var res = new List<tweakResult>();
             bool powerTouched = false;
-            foreach (var b in _backups.Where(b => same(b.category, category)).ToList())
+            foreach (var b in _backups.Where(b => same(ownerOf(b), owner)).ToList())
             {
                 try
                 {
@@ -188,20 +311,31 @@ namespace Win11Optimizer
                         _backups.Remove(b);
                         continue;
                     }
+                    if (stillNeeded(b))
+                    {
+                        // The other tweak's backup carries the same original and puts it back when that one is undone
+                        res.Add(new tweakResult { name = $"Kept {displayName(b.valueName)} — another applied tweak still uses it", success = true });
+                        _backups.Remove(b);
+                        continue;
+                    }
                     if (b.valueKind == powerCfgKind)
                     {
                         // keyPath = POWERCFG\<scheme>\<subgroup>\<setting>, valueName = AC | DC
                         var p = b.keyPath.Split('\\');
-                        int code = exec($"powercfg /{(b.valueName == "AC" ? "setacvalueindex" : "setdcvalueindex")} {p[1]} {p[2]} {p[3]} {b.valueData}");
+                        bool valid = p.Length == 4 && p.Skip(1).All(isGuid) && int.TryParse(b.valueData, out _) && b.valueName is "AC" or "DC";
+                        int code = valid
+                            ? exec($"powercfg /{(b.valueName == "AC" ? "setacvalueindex" : "setdcvalueindex")} {p[1]} {p[2]} {p[3]} {b.valueData}")
+                            : -1;
                         powerTouched = true;
-                        res.Add(new tweakResult { name = $"Restored power setting {p[3]} ({b.valueName})", success = code == 0 });
+                        res.Add(new tweakResult { name = $"Restored power setting {(p.Length > 3 ? p[3] : "?")} ({b.valueName})", success = code == 0, error = valid ? null : "Saved entry is invalid" });
                     }
                     else if (restoreSpecial(b) is { } special) res.Add(special);
                     else if (b.valueKind == nicPowerKind)
                     {
                         string adapter = b.keyPath[(b.keyPath.IndexOf('\\') + 1)..].Replace("'", "''");
-                        int code = proc.powerShell($"Set-NetAdapterPowerManagement -Name '{adapter}' -{b.valueName} {b.valueData} -ErrorAction Stop").code;
-                        res.Add(new tweakResult { name = $"Restored {b.valueName} on {adapter}", success = code == 0 });
+                        bool valid = nicProps.Any(n => n.prop == b.valueName) && b.valueData is "Enabled" or "Disabled";
+                        int code = valid ? proc.powerShell($"Set-NetAdapterPowerManagement -Name '{adapter}' -{b.valueName} {b.valueData} -ErrorAction Stop").code : -1;
+                        res.Add(new tweakResult { name = $"Restored {b.valueName} on {adapter}", success = code == 0, error = valid ? null : "Saved entry is invalid" });
                     }
                     else if (!b.existed)
                     {
@@ -229,27 +363,14 @@ namespace Win11Optimizer
             }
 
             if (powerTouched) { exec("powercfg /setactive SCHEME_CURRENT"); invalidatePower(); }
-            if (!_backups.Exists(b => same(b.category, category))) _appliedCategories.Remove(category);
             saveBackups();
             return res;
         }
 
-        private static void addBackup(string kind, string prefix, string target, string valueName, string original)
-        {
-            string keyPath = prefix + @"\" + target;
-            if (_currentCategory.Length > 0 && !alreadyBackedUp(_currentCategory, keyPath, valueName))
-                _backups.Add(new backupEntry
-                {
-                    category = _currentCategory, keyPath = keyPath, valueName = valueName,
-                    valueData = original, valueKind = kind, existed = true
-                });
-        }
-
-        // Remembers that a command-based tweak changed something, so Undo only reverts what it really did
-        private static void recordMarker(string id) => addBackup(markerKind, "MARKER", id, id, "");
-
         private static readonly string[] firewallProfiles = { "Domain", "Private", "Public" };
         private static readonly string[] firewallStates   = { "True", "False", "NotConfigured" };
+        // Firewall rule names (e.g. RemoteDesktop-UserMode-In-TCP) — checked before they reach a command line
+        private static readonly Regex ruleNameRx = new(@"^[A-Za-z0-9_.\-{} ]{1,128}$");
 
         // Restores the non-registry backups. Everything read back from the backup file is validated before it
         // reaches a command line. Returns null when the entry isn't one of these kinds.
@@ -271,6 +392,22 @@ namespace Win11Optimizer
                 case markerKind:
                     return new tweakResult { name = "Unknown marker " + b.valueName, success = false, error = "Not recognised" };
 
+                case schemeKind when isGuid(b.valueData):
+                    bool ok = exec($"powercfg -setactive {b.valueData}") == 0;
+                    _schemeRestored |= ok;
+                    invalidatePower();
+                    return new tweakResult { name = "Switched back to your previous power plan", success = ok, error = ok ? null : "That plan no longer exists — Balanced will be used" };
+
+                case fwRulesKind:
+                    var names = (b.valueData ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    if (names.Length == 0 || !names.All(ruleNameRx.IsMatch))
+                        return new tweakResult { name = "Restore firewall rules", success = false, error = "Saved rule names are invalid" };
+                    return new tweakResult
+                    {
+                        name = $"Re-enabled {names.Length} Remote Desktop firewall rule(s)",
+                        success = proc.powerShell($"Enable-NetFirewallRule -Name {string.Join(",", names.Select(n => $"'{n}'"))} -ErrorAction Stop").code == 0
+                    };
+
                 case dnsKind when target.Length > 0 && !target.Contains('"'):
                     var servers = b.valueData.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     if (!servers.All(a => System.Net.IPAddress.TryParse(a, out _)))
@@ -288,7 +425,7 @@ namespace Win11Optimizer
                         name = $"Restored firewall {target} profile",
                         success = proc.powerShell($"Set-NetFirewallProfile -Profile {target} -Enabled {b.valueData} -ErrorAction Stop").code == 0
                     };
-                case dnsKind or firewallKind:
+                case dnsKind or firewallKind or schemeKind:
                     return new tweakResult { name = $"Restore {b.valueKind} backup", success = false, error = "Saved backup entry is invalid" };
             }
             return null;
@@ -298,10 +435,23 @@ namespace Win11Optimizer
 
         // ── HELPERS ───────────────────────────────────────────────────────
         private static string _currentCategory = "";
+        private static string _currentTweak;   // owner of the backups being written; null = don't back up (Bloatware)
 
         private static void setRegistry(string keyPath, string valueName, object value, RegistryValueKind kind, string friendlyName)
         {
-            if (_currentCategory.Length > 0) backupRegistry(_currentCategory, keyPath, valueName);
+            if (_dryRun)
+            {
+                object cur = null;
+                try { cur = Registry.GetValue(keyPath, valueName, null); }
+                catch (Exception ex) { sessionLog.write("PREVIEW READ", ex); }
+                string want = describeValue(value), now = describeValue(cur);
+                plan(want == now
+                    ? $"{friendlyName} — already {want}"
+                    : $"{friendlyName}: {shortPath(keyPath)}\\{displayName(valueName)} = {want}  (now {now})");
+                report(friendlyName);
+                return;
+            }
+            backupRegistry(keyPath, valueName);
             // Registry.SetValue creates missing keys itself
             try { Registry.SetValue(keyPath, valueName, value, kind); report(friendlyName); }
             catch (Exception ex) { report(friendlyName, false, ex.Message); }
@@ -310,25 +460,29 @@ namespace Win11Optimizer
         private static void dw(string key, string name, int value, string friendly)    => setRegistry(key, name, value, RegistryValueKind.DWord, friendly);
         private static void sz(string key, string name, string value, string friendly) => setRegistry(key, name, value, RegistryValueKind.String, friendly);
 
-        // Exit code of a cmd.exe command line, or -1 if it couldn't run
+        // Exit code of a cmd.exe command line, or -1 if it couldn't run. Only ever used for writes,
+        // so a dry run lists the command and reports it as if it worked.
         private static int exec(string command)
         {
+            if (_dryRun) { _plan.Add("Run: " + clip(command, 160)); return 0; }
             try { return proc.cmd(command).code; }
             catch (Exception ex) { sessionLog.write("EXEC", ex); return -1; }
         }
 
         private static void runCommand(string command, string friendlyName)
         {
+            if (_dryRun) { plan($"{friendlyName}  —  run: {clip(command, 160)}"); report(friendlyName); return; }
             try
             {
-                int code = proc.cmd(command).code;
-                report(friendlyName, code == 0, code == 0 ? null : $"exit code {code}");
+                var (code, _, err) = proc.cmd(command);
+                report(friendlyName, code == 0, code == 0 ? null : code == proc.timedOutCode ? err : $"exit code {code}");
             }
             catch (Exception ex) { report(friendlyName, false, ex.Message); }
         }
 
         private static void runPowerShell(string script, string friendlyName)
         {
+            if (_dryRun) { plan($"{friendlyName}  —  PowerShell: {clip(script, 160)}"); report(friendlyName); return; }
             try
             {
                 var (code, _, err) = proc.powerShell(script);
@@ -341,17 +495,23 @@ namespace Win11Optimizer
         // Services missing on this edition/OEM image are skipped (exit 0) instead of failing, and
         // net stop/start no longer decides the result — it returns 2 when the service is already
         // in the target state, which used to report perfectly good runs as failures.
-        private static void setService(string s, string startType, string netVerb, string label) =>
+        private static void setService(string s, string startType, string netVerb, string label)
+        {
+            if (_dryRun) { plan($"{label}: service {s} → start type {startType}"); report($"{label}: {s}"); return; }
             runCommand($"(sc query {s} >nul 2>&1 || exit /b 0) && sc config {s} start= {startType} >nul && (net {netVerb} {s} >nul 2>&1 & exit /b 0)",
                        $"{label}: {s}");
+        }
         private static void disableService(string s) => setService(s, "disabled", "stop", "Disable");
         // startType: auto | delayed-auto | demand — must match the Windows default for that service
         private static void enableService(string s, string startType = "auto") => setService(s, startType, "start", "Re-enable");
 
         // Tasks that don't exist on this build are skipped instead of reported as failures
-        private static void setTask(string t, bool enable) =>
-            runCommand($"(schtasks /Query /TN \"{t}\" >nul 2>&1 || exit /b 0) && schtasks /Change /TN \"{t}\" /{(enable ? "Enable" : "Disable")} >nul",
-                       $"{(enable ? "Re-enable" : "Disable")} task: {t}");
+        private static void setTask(string t, bool enable)
+        {
+            string label = $"{(enable ? "Re-enable" : "Disable")} task: {t}";
+            if (_dryRun) { plan(label); report(label); return; }
+            runCommand($"(schtasks /Query /TN \"{t}\" >nul 2>&1 || exit /b 0) && schtasks /Change /TN \"{t}\" /{(enable ? "Enable" : "Disable")} >nul", label);
+        }
 
         private static string coreParking(int minCores) =>
             $"powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR CPMINCORES {minCores} & " +
@@ -367,6 +527,9 @@ namespace Win11Optimizer
 
         // ── POWERCFG (per-setting, backed up like registry values) ─────────
         private static readonly Regex guidRx = new(@"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}");
+        // The whole string is a GUID — values read back from the backup file reach a command line
+        private static readonly Regex exactGuidRx = new(@"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$");
+        private static bool isGuid(string s) => s != null && exactGuidRx.IsMatch(s);
 
         private static string activeSchemeGuid()
         {
@@ -502,14 +665,14 @@ namespace Win11Optimizer
             if (info == null || p.now(info) is not int cur || powerTarget(p, info) is not int target) return powerResult.unsupported;
 
             if (p.satisfied(cur, target)) { report($"{p.label} (already set)"); return powerResult.already; }
+            if (_dryRun)
+            {
+                plan($"{p.label}: {p.shortName} {p.show(info, cur)} → {p.show(info, target)}  (power plan, {(p.ac ? "plugged in" : "battery")})");
+                report(p.label);
+                return powerResult.changed;
+            }
 
-            string keyPath = $@"POWERCFG\{scheme}\{p.sub}\{p.setting}";
-            if (_currentCategory.Length > 0 && !alreadyBackedUp(_currentCategory, keyPath, p.side))
-                _backups.Add(new backupEntry
-                {
-                    category = _currentCategory, keyPath = keyPath, valueName = p.side,
-                    valueData = cur.ToString(), valueKind = powerCfgKind, existed = true
-                });
+            addBackup(powerCfgKind, "POWERCFG", $@"{scheme}\{p.sub}\{p.setting}", p.side, cur.ToString(CultureInfo.InvariantCulture));
             int code = exec($"powercfg /set{p.side.ToLowerInvariant()}valueindex {scheme} {p.sub} {p.setting} {target} && powercfg /setactive SCHEME_CURRENT");
             report(p.label, code == 0, code == 0 ? null : $"exit code {code}");
             if (code != 0) return powerResult.failed;
@@ -691,10 +854,6 @@ namespace Win11Optimizer
             ],
         };
 
-        // Game_GPUPower also keeps the display awake while plugged in — backed up like any power value so Undo restores it
-        private static readonly powerPart displayNeverOffAc =
-            p(subVideo, videoIdle, 0, "Display never turns off while plugged in", "Screen off after", secs, ac: true);
-
         // Need hibernation on — refuse rather than silently re-enabling what Performance → Disable Hibernation turned off
         private static readonly HashSet<string> needsHibernation = new() { "Lap_CritHibernate", "Lap_HibernateAfter" };
 
@@ -716,7 +875,7 @@ namespace Win11Optimizer
         // ── NETWORK ADAPTER POWER MANAGEMENT ──────────────────────────────
         // Undo has no registry value to put back, so each changed property is backed up as its own
         // entry (keyPath = NICPOWER\<adapter>, valueName = property, valueData = original) and
-        // restored through Set-NetAdapterPowerManagement in restoreCategory.
+        // restored through Set-NetAdapterPowerManagement in restoreOwner.
         private const string nicPowerKind = "NicPower";
         private static readonly (string prop, string want, string orig)[] nicProps =
         {
@@ -743,13 +902,7 @@ namespace Win11Optimizer
                     var changes = nicProps.Where((p, i) => row[i + 1].Equals(p.orig, StringComparison.OrdinalIgnoreCase)).ToList();
                     if (changes.Count == 0) { report($"{row[0]}: already set (or not supported by the driver)"); continue; }
 
-                    string keyPath = @"NICPOWER\" + row[0];
-                    foreach (var c in changes.Where(c => _currentCategory.Length > 0 && !alreadyBackedUp(_currentCategory, keyPath, c.prop)))
-                        _backups.Add(new backupEntry
-                        {
-                            category = _currentCategory, keyPath = keyPath, valueName = c.prop,
-                            valueData = c.orig, valueKind = nicPowerKind, existed = true
-                        });
+                    foreach (var c in changes) addBackup(nicPowerKind, "NICPOWER", row[0], c.prop, c.orig);
                     runPowerShell($"Set-NetAdapterPowerManagement -Name '{row[0].Replace("'", "''")}' " +
                                   string.Join(" ", changes.Select(c => $"-{c.prop} {c.want}")) + " -ErrorAction Stop",
                                   $"Power management: {row[0]}");
@@ -761,12 +914,16 @@ namespace Win11Optimizer
         // ── POWER PLAN ────────────────────────────────────────────────────
         // Ultimate Performance where Windows will provide it, High Performance otherwise. Duplicating a
         // scheme onto its own GUID is idempotent and makes it selectable on builds that ship it hidden.
+        // The plan that was active before is saved, so Undo switches back to it — Undo used to
+        // hard-code Balanced, which threw away a custom or OEM plan.
         private static void applyPerformancePlan()
         {
+            string previous = activeSchemeGuid();
             foreach (var (guid, label) in new[] { (powerPlanUltimate, "Ultimate Performance"), (powerPlanHigh, "High Performance") })
             {
                 exec($"powercfg -duplicatescheme {guid} {guid}");   // fails harmlessly if it already exists or isn't offered
                 if (exec($"powercfg -setactive {guid}") != 0) continue;
+                if (previous != null) addBackup(schemeKind, "POWERSCHEME", "Active", "Scheme", previous);
                 invalidatePower();
                 report($"{label} power plan");
                 return;
@@ -889,6 +1046,51 @@ namespace Win11Optimizer
             catch (Exception ex) { report(name, false, ex.Message); }
         }
 
+        // ── VISUAL EFFECTS ────────────────────────────────────────────────
+        // VisualFXSetting on its own only picks which radio button the Performance Options dialog
+        // shows — the effects themselves are bits in UserPreferencesMask plus a few separate values.
+        // Only the bits Windows' own "Adjust for best performance" clears are cleared
+        // (9E 3E 07 80 12 → 90 12 03 80 10); every other bit stays as it was, instead of the old
+        // Advanced tile overwriting the whole mask. Takes effect at the next sign-in.
+        private static void applyVisualEffects()
+        {
+            dw(cuCv + @"\Explorer\VisualEffects", "VisualFXSetting", 2, "Visual effects: best performance");
+            if (Registry.GetValue(desktop, "UserPreferencesMask", null) is byte[] mask && mask.Length >= 5)
+            {
+                var next = (byte[])mask.Clone();
+                next[0] &= unchecked((byte)~0x0E);   // menu animation, combo-box animation, smooth-scrolling lists
+                next[1] &= unchecked((byte)~0x2C);   // selection fade, tooltip animation, cursor shadow
+                next[2] &= unchecked((byte)~0x04);   // the two remaining bits the best-performance preset clears
+                next[4] &= unchecked((byte)~0x02);
+                setRegistry(desktop, "UserPreferencesMask", next, RegistryValueKind.Binary, "Animation, fade and shadow effects off");
+            }
+            else report("Animation, fade and shadow effects off", false, "UserPreferencesMask not found for this user");
+            sz(desktop + @"\WindowMetrics", "MinAnimate", "0", "Minimize / maximize animations off");
+            dw(explorerAdvanced, "TaskbarAnimations", 0, "Taskbar animations off");
+            dw(explorerAdvanced, "ListviewShadow", 0, "Desktop icon label shadows off");
+        }
+
+        // ── REMOTE DESKTOP FIREWALL RULES ─────────────────────────────────
+        // Uses the group's resource ID, not the name "Remote Desktop" (translated on non-English
+        // Windows, so the old netsh call failed there). Saves exactly which rules were on so Undo
+        // turns those back on — the old Undo restored the registry value and left RDP blocked.
+        private static void applyRdpFirewall()
+        {
+            const string name = "Block Remote Desktop firewall rules";
+            try
+            {
+                var (code, outp, _) = proc.powerShell(
+                    $"Get-NetFirewallRule -Group '{rdpFirewallGroup}' -ErrorAction SilentlyContinue | Where-Object {{ $_.Enabled -eq 'True' }} | ForEach-Object {{ $_.Name }}");
+                if (code != 0) { report(name, false, "Could not read the Remote Desktop firewall rules"); return; }
+                var names = (outp ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                                        .Where(n => ruleNameRx.IsMatch(n)).ToList();
+                if (names.Count == 0) { report(name + " (already off)"); return; }
+                addBackup(fwRulesKind, "FWRULES", "RemoteDesktop", "Enabled", string.Join(",", names));
+                runPowerShell($"Disable-NetFirewallRule -Name {string.Join(",", names.Select(n => $"'{n}'"))} -ErrorAction Stop", name);
+            }
+            catch (Exception ex) { report(name, false, ex.Message); }
+        }
+
         // ── OPTIMISATIONS FOR WINDOWED GAMES ──────────────────────────────
         // DirectXUserGlobalSettings is a ';'-separated list shared with VRR / Auto HDR — merge, don't overwrite
         private static void applyWindowedOptimisations()
@@ -926,50 +1128,59 @@ namespace Win11Optimizer
         }
 
         // ── HOSTS BLOCK LIST ──────────────────────────────────────────────
-        private static readonly string[] telemetryHosts =
+        // Only names Windows actually looks up. The old list also had redirect TARGETS (*.akadns.net,
+        // *.nsatc.net, a-msedge / v0cdn edge nodes) — a hosts file only matches the name that's queried,
+        // so those never blocked anything — plus the Windows Update service locators
+        // (sls / fe2 / statsfe2.update…) and settings-win.data, which would break updates if they had.
+        internal static readonly string[] telemetryHosts =
         {
-            "vortex.data.microsoft.com",           "vortex-win.data.microsoft.com",
-            "telecommand.telemetry.microsoft.com", "telecommand.telemetry.microsoft.com.nsatc.net",
-            "oca.telemetry.microsoft.com",         "oca.telemetry.microsoft.com.nsatc.net",
-            "sqm.telemetry.microsoft.com",         "sqm.telemetry.microsoft.com.nsatc.net",
-            "watson.telemetry.microsoft.com",      "watson.telemetry.microsoft.com.nsatc.net",
-            "redir.metaservices.microsoft.com",    "choice.microsoft.com",
-            "choice.microsoft.com.nsatc.net",      "df.telemetry.microsoft.com",
-            "reports.wes.df.telemetry.microsoft.com","wes.df.telemetry.microsoft.com",
-            "services.wes.df.telemetry.microsoft.com","sqm.df.telemetry.microsoft.com",
-            "telemetry.microsoft.com",             "watson.ppe.telemetry.microsoft.com",
-            "settings-win.data.microsoft.com",     "telemetry.appex.bing.net",
-            "telemetry.urs.microsoft.com",
-            "settings-sandbox.data.microsoft.com", "survey.watson.microsoft.com",
-            "watson.live.com",                     "watson.microsoft.com",
-            "statsfe2.ws.microsoft.com",           "corpext.msitadfs.glbdns2.microsoft.com",
-            "compatexchange.cloudapp.net",         "cs1.wpc.v0cdn.net",
-            "a-0001.a-msedge.net",                 "statsfe2.update.microsoft.com.akadns.net",
-            "sls.update.microsoft.com.akadns.net", "fe2.update.microsoft.com.akadns.net",
+            "vortex.data.microsoft.com",              "vortex-win.data.microsoft.com",
+            "telecommand.telemetry.microsoft.com",    "oca.telemetry.microsoft.com",
+            "sqm.telemetry.microsoft.com",            "watson.telemetry.microsoft.com",
+            "watson.ppe.telemetry.microsoft.com",     "telemetry.microsoft.com",
+            "df.telemetry.microsoft.com",             "wes.df.telemetry.microsoft.com",
+            "reports.wes.df.telemetry.microsoft.com", "services.wes.df.telemetry.microsoft.com",
+            "sqm.df.telemetry.microsoft.com",         "telemetry.urs.microsoft.com",
+            "telemetry.appex.bing.net",               "redir.metaservices.microsoft.com",
+            "choice.microsoft.com",                   "settings-sandbox.data.microsoft.com",
+            "survey.watson.microsoft.com",            "watson.microsoft.com",
+            "watson.live.com",                        "statsfe2.ws.microsoft.com",
         };
 
         internal const string hostsMarkerStart = "# WIN11OPTIMIZER_TELEMETRY_BLOCK_START";
         private  const string hostsMarkerEnd   = "# WIN11OPTIMIZER_TELEMETRY_BLOCK_END";
         internal static string hostsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"drivers\etc\hosts");
 
+        private static string hostsBlock()
+        {
+            var sb = new StringBuilder().AppendLine().AppendLine(hostsMarkerStart);
+            foreach (var host in telemetryHosts) sb.AppendLine($"0.0.0.0 {host}");
+            return sb.AppendLine(hostsMarkerEnd).ToString();
+        }
+
+        // Re-applying swaps an older block (the 35-entry list from 1.5.x, which included Windows
+        // Update hosts) for the current one instead of saying "already applied" and leaving it.
         private static void applyHostsBlockList()
         {
             try
             {
-                if (File.Exists(hostsPath) && File.ReadAllText(hostsPath).Contains(hostsMarkerStart))
+                string content = File.Exists(hostsPath) ? File.ReadAllText(hostsPath) : "";
+                if (content.Contains(hostsBlock().Trim())) { report("Block telemetry hosts (already applied)"); return; }
+                bool replacing = content.Contains(hostsMarkerStart);
+                if (_dryRun)
                 {
-                    report("Block telemetry hosts (already applied)");
+                    plan($"Hosts file: {(replacing ? "replace the old block with" : "add")} {telemetryHosts.Length} entries (0.0.0.0) between the WIN11OPTIMIZER markers");
+                    report("Block telemetry hosts");
                     return;
                 }
-                var sb = new StringBuilder().AppendLine().AppendLine(hostsMarkerStart);
-                foreach (var host in telemetryHosts) sb.AppendLine($"0.0.0.0 {host}");
-                File.AppendAllText(hostsPath, sb.AppendLine(hostsMarkerEnd).ToString());
-                report($"Blocked {telemetryHosts.Length} telemetry domains");
+                if (replacing) removeHostsBlockList(quiet: true);
+                File.AppendAllText(hostsPath, hostsBlock());
+                report($"Blocked {telemetryHosts.Length} telemetry domains" + (replacing ? " (replaced the old list)" : ""));
             }
             catch (Exception ex) { report("Block telemetry hosts", false, ex.Message); }
         }
 
-        private static void removeHostsBlockList()
+        private static void removeHostsBlockList(bool quiet = false)
         {
             try
             {
@@ -986,7 +1197,7 @@ namespace Win11Optimizer
                 if (start >= 2 && content.Substring(start - 2, 2) == "\r\n") start -= 2;
                 else if (start >= 1 && content[start - 1] == '\n') start -= 1;
                 File.WriteAllText(hostsPath, content.Remove(start, end - start));
-                report("Removed telemetry hosts block");
+                if (!quiet) report("Removed telemetry hosts block");
             }
             catch (Exception ex)
             {
@@ -995,72 +1206,128 @@ namespace Win11Optimizer
             }
         }
 
-        // ── NAGLE'S ALGORITHM ─────────────────────────────────────────────
-        private static void modifyNagle(bool disable)
+        // ── DELAYED ACK (Net_Nagle) ───────────────────────────────────────
+        // TcpAckFrequency = 1 acknowledges every segment instead of batching ACKs. Written through
+        // dw() so each interface's value is backed up and Undo restores it. The old version also
+        // set TCPNoDelay, which the TCP stack ignores in the registry (it's a per-socket option),
+        // and wrote both values without a backup.
+        private static void applyDelayedAck()
         {
-            string name = disable ? "Disable Nagle's Algorithm" : "Restore Nagle's Algorithm";
+            const string name = "Disable delayed ACK";
+            try
+            {
+                using var root = Registry.LocalMachine.OpenSubKey(naglePath);
+                var subs = root?.GetSubKeyNames() ?? [];
+                if (subs.Length == 0) { report(name, false, "No TCP/IP interfaces found"); return; }
+                foreach (string sub in subs)
+                    dw($@"{lm}\{naglePath}\{sub}", "TcpAckFrequency", 1, $"TcpAckFrequency = 1 on {sub}");
+            }
+            catch (Exception ex) { report(name, false, ex.Message); }
+        }
+
+        // Undo for backups from before 1.6.0, which wrote both values with no backup to restore
+        private static void removeLegacyNagle()
+        {
+            const string name = "Restore delayed ACK / Nagle defaults";
             try
             {
                 using var root = Registry.LocalMachine.OpenSubKey(naglePath, writable: true);
-                if (root == null)
-                {
-                    if (disable) report(name, false, "Base key not found");
-                    return;
-                }
+                if (root == null) return;
                 foreach (string sub in root.GetSubKeyNames())
                 {
                     using var k = root.OpenSubKey(sub, writable: true);
                     if (k == null) continue;
-                    foreach (var v in new[] { "TcpAckFrequency", "TCPNoDelay" })
-                        if (disable) k.SetValue(v, 1, RegistryValueKind.DWord); else k.DeleteValue(v, false);
+                    foreach (var v in new[] { "TcpAckFrequency", "TCPNoDelay" }) k.DeleteValue(v, false);
                 }
-                if (disable) report(name);
+                report(name);
             }
-            catch (Exception ex) { report(name, false, ex.Message); }   // restore failures used to vanish silently
+            catch (Exception ex) { report(name, false, ex.Message); }
         }
 
         // ── SYSTEM RESTORE POINT ──────────────────────────────────────────
-        public static bool createRestorePoint(string description)
+        public enum restorePointStatus { created, recentExists, failed }
+        public sealed record restorePointResult(restorePointStatus status, string detail)
+        {
+            public bool ok => status != restorePointStatus.failed;
+        }
+
+        // Creates a restore point, then reads back the newest one. Windows silently skips a new point
+        // when one is less than 24 h old (Checkpoint-Computer only warns), and does nothing at all
+        // when System Protection is off for the system drive — which is common on new installs.
+        // Reading the newest point's age tells those apart instead of guessing from error text,
+        // which is translated on non-English Windows.
+        public static restorePointResult createRestorePoint(string description)
         {
             try
             {
-                var (code, _, err) = proc.powerShell(
-                    $"Checkpoint-Computer -Description '{description.Replace("'", "")}' -RestorePointType MODIFY_SETTINGS");
-                // Windows allows one restore point per 24h — "too soon" means a recent one already exists
-                return code == 0 || err.Contains("0x80042306") || err.Contains("too soon") || err.Contains("frequency");
+                string desc = description.Replace("'", "");
+                var (_, outp, err) = proc.powerShell(
+                    "$w = $null; " +
+                    $"try {{ Checkpoint-Computer -Description '{desc}' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningVariable w -WarningAction SilentlyContinue }} " +
+                    "catch { 'ERR=' + $_.Exception.Message }; " +
+                    "if ($w) { 'WARN=' + (($w | ForEach-Object { $_.Message }) -join ' ') }; " +
+                    "$rp = Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Sort-Object SequenceNumber | Select-Object -Last 1; " +
+                    "if ($rp) { 'AGE=' + [int]((Get-Date) - $rp.ConvertToDateTime($rp.CreationTime)).TotalMinutes }");
+
+                var lines = (outp ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                string field(string k) => lines.FirstOrDefault(l => l.StartsWith(k + "=", StringComparison.Ordinal))?[(k.Length + 1)..];
+                string error = field("ERR") ?? (string.IsNullOrWhiteSpace(err) ? null : err.Trim().Split('\n')[0]);
+                int? age = int.TryParse(field("AGE"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int a) ? a : null;
+
+                if (age is <= 5) return new(restorePointStatus.created, "Restore point created.");
+                if (error == null && age is < 24 * 60)
+                    return new(restorePointStatus.recentExists,
+                        $"Windows makes one restore point per 24 hours, so it kept the one from {(age < 60 ? $"{age} min" : $"{age / 60} h")} ago.");
+                return new(restorePointStatus.failed,
+                    error ?? field("WARN") ?? "No restore point was made. System Protection is probably turned off for the system drive.");
             }
-            catch (Exception ex) { sessionLog.write("RESTORE POINT", ex); return false; }
+            catch (Exception ex) { sessionLog.write("RESTORE POINT", ex); return new(restorePointStatus.failed, ex.Message); }
+        }
+
+        // Turns System Protection on for the system drive, so a restore point can be made
+        public static bool enableSystemProtection(out string error)
+        {
+            error = null;
+            try
+            {
+                var (code, _, err) = proc.powerShell("Enable-ComputerRestore -Drive \"$env:SystemDrive\\\" -ErrorAction Stop");
+                if (code == 0) return true;
+                error = string.IsNullOrWhiteSpace(err) ? $"exit code {code}" : err.Trim().Split('\n')[0];
+                return false;
+            }
+            catch (Exception ex) { error = ex.Message; return false; }
         }
 
         // ── APPLY ─────────────────────────────────────────────────────────
-        private static void dispatch(string category, Action action)
+        private static void dispatch(string category, string tweakKey, Action action)
         {
             _currentCategory = category;
+            _currentTweak    = tweakKey;
             try { action(); }
             catch (Exception ex)
             {
                 report($"{category} tweak", false, ex.Message);
                 sessionLog.write("TWEAK", ex);
             }
-            finally { _currentCategory = ""; }
-            // App removal has no Undo — don't offer one (it used to enable Undo for Bloatware in-session)
-            if (category != "Bloatware") _appliedCategories.Add(category);
+            finally { _currentCategory = ""; _currentTweak = null; }
             saveBackups();
         }
 
-        // Single entry point used by both the GUI and the headless CLI so the Bloatware / Advanced /
-        // regular routing can't drift between the two. Returns just the results this tweak produced.
+        // Single entry point used by the GUI, the headless CLI and the dry-run preview, so the
+        // Bloatware / Advanced / regular routing can't drift between them. Returns just the
+        // results this tweak produced.
         public static List<tweakResult> apply(tweakEntry entry)
         {
             int start = _results.Count;
             if (entry.category == "Bloatware")
             {
-                if (bloatPatterns.TryGetValue(entry.tweakKey, out var patterns)) dispatch("Bloatware", () => removeApps(patterns));
+                // App removal has no Undo, so it writes no backups (null owner)
+                if (bloatPatterns.TryGetValue(entry.tweakKey, out var patterns)) dispatch("Bloatware", null, () => removeApps(patterns));
                 else report(entry.name, false, "No removal rule for " + entry.tweakKey);
             }
             else if (entry.isAdvanced && entry.advancedKey != null)
-                dispatch("Advanced", () => { recordApplied(entry.tweakKey); applyAdvanced(entry.advancedKey); });
-            else dispatch(entry.category, () => { recordApplied(entry.tweakKey); applyTweak(entry.tweakKey); });
+                dispatch("Advanced", entry.tweakKey, () => { recordApplied(entry.tweakKey); applyAdvanced(entry.advancedKey); });
+            else dispatch(entry.category, entry.tweakKey, () => { recordApplied(entry.tweakKey); applyTweak(entry.tweakKey); });
             return _results.GetRange(start, _results.Count - start);
         }
 
@@ -1070,98 +1337,144 @@ namespace Win11Optimizer
         }
 
         // ── UNDO ──────────────────────────────────────────────────────────
-        // Restores a category's registry/powercfg backups, then reverts the command-based tweaks
-        // that have no registry value to put back. Returns every result from both.
-        // Each command-based revert below only runs when that tweak was actually applied. It used to run every revert in the category: undoing
-        // a Privacy run that only turned off the Advertising ID also re-enabled DiagTrack and the
-        // telemetry tasks, and undoing Performance switched hibernation and Windows Search back on
-        // even if you had them off before. Backups written before this change have no Applied
-        // entries — for those, fall back to the persisted applied-tweak list.
-        public static List<tweakResult> undo(string category)
+        // Undo restores a tweak's registry / powercfg / DNS / firewall backups, then runs the
+        // command-based reverts that have nothing to restore (services, tasks, bcdedit…) — only
+        // when that tweak really ran, so undoing one tile never switches something else back on.
+        public static List<tweakResult> undoTweak(string tweakKey)
         {
             clearResults();
-            var appliedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var r = restoreCategory(category, appliedKeys);
-            bool did(string key) => appliedKeys.Count > 0 ? appliedKeys.Contains(key) : appliedState.isApplied(key);
-            switch (category)
-            {
-                case "Performance":
-                    if (did("Perf_PowerPlan")) runCommand("powercfg -setactive 381b4222-f694-41f0-9685-ff5bb260df2e", "Restore Balanced power plan");
-                    if (did("Perf_SysMain"))   enableService("SysMain");
-                    if (did("Perf_WSearch"))   enableService("WSearch", "delayed-auto");   // Windows default is Automatic (Delayed Start)
-                    if (did("Perf_NtfsLastAccess")) runCommand("fsutil behavior set disablelastaccess 0", "Re-enable NTFS last-access");
-                    if (did("Perf_8Dot3"))     runCommand("fsutil behavior set disable8dot3 2", "Restore 8.3 filenames (per-volume default)");
-                    if (did("Perf_Hibernate")) runCommand("powercfg -h on", "Re-enable hibernation");
-                    if (did("Perf_MemCompression"))
-                    {
-                        runPowerShell("Enable-MMAgent -MemoryCompression", "Re-enable memory compression");
-                        runPowerShell("Enable-MMAgent -PageCombining", "Re-enable page combining");
-                    }
-                    if (did("Perf_TimerRes")) try { timeEndPeriod(1); } catch (Exception ex) { sessionLog.write("TIMER", ex); }
-                    break;
-                case "Privacy":
-                    if (did("Priv_DiagTrack"))
-                    {
-                        enableService("DiagTrack");
-                        // These three default to Manual (demand) — "auto" would leave them running permanently
-                        foreach (var s in new[] { "dmwappushservice", "RetailDemo", "WerSvc" }) enableService(s, "demand");
-                    }
-                    if (did("Priv_TelemetryTasks")) foreach (var t in telemetryTasks) setTask(t, true);
-                    if (did("Priv_WER"))            setTask(werQueueTask, true);
-                    if (did("Priv_HostsBlock"))     removeHostsBlockList();
-                    break;
-                case "Responsiveness":
-                    if (did("Resp_PlatformTick"))
-                    {
-                        runCommand("bcdedit /deletevalue useplatformtick 2>nul",  "Restore platform tick default");
-                        runCommand("bcdedit /deletevalue useplatformclock 2>nul", "Restore platform clock default");
-                    }
-                    // The classic menu lives in its own CLSID key — remove the whole key to bring back the Win11 menu
-                    if (did("Resp_ClassicContext"))
-                        try { Registry.CurrentUser.DeleteSubKeyTree(classicMenuClsid, throwOnMissingSubKey: false); report("Restore Windows 11 context menu"); }
-                        catch (Exception ex) { report("Restore Windows 11 context menu", false, ex.Message); }
-                    // The registry restore above removed our value; drop the per-user Gallery key too if that left it
-                    // empty, so it can't shadow the machine-wide registration under HKCR.
-                    if (did("Resp_HideGallery"))
-                        try
-                        {
-                            bool empty;
-                            using (var k = Registry.CurrentUser.OpenSubKey(galleryClsid))
-                                empty = k != null && k.ValueCount == 0 && k.SubKeyCount == 0;
-                            if (empty) Registry.CurrentUser.DeleteSubKey(galleryClsid, throwOnMissingSubKey: false);
-                        }
-                        catch (Exception ex) { report("Remove empty Gallery key", false, ex.Message); }
-                    break;
-                case "Gaming":
-                    if (did("Game_NvidiaTelemetry"))
-                    {
-                        foreach (var s in nvidiaServices) enableService(s);
-                        foreach (var t in nvidiaTasks) setTask(t, true);
-                    }
-                    break;
-                case "Network":
-                    if (did("Net_Nagle"))        modifyNagle(false);
-                    if (did("Net_TCPAutoTune"))  runCommand("netsh int tcp set global autotuninglevel=normal", "Restore TCP auto-tuning");
-                    if (did("Net_LargeOffload")) runPowerShell(lso("Enabled"), "Re-enable Large Send Offload (LSO)");
-                    break;
-                case "Advanced":
-                    if (did("Adv_DynamicTick")) runCommand("bcdedit /deletevalue disabledynamictick 2>nul", "Restore dynamic tick default");
-                    if (did("Adv_CoreParking")) runCommand(coreParking(0), "Restore CPU core parking");   // 0 = Windows-managed, park freely
-                    if (did("Adv_TscSync"))     runCommand("bcdedit /deletevalue tscsyncpolicy 2>nul", "Restore TSC sync policy default");
-                    if (did("Adv_X2Apic"))      runCommand("bcdedit /deletevalue x2apicpolicy 2>nul",  "Restore x2APIC policy default");
-                    break;
-                case "Security":
-                    // 0 = use the NetBIOS setting from the DHCP server (Windows default)
-                    if (did("Sec_NetBIOS"))
-                        runPowerShell(
-                            "Get-CimInstance Win32_NetworkAdapterConfiguration | Where-Object { $_.TcpipNetbiosOptions -ne $null } | " +
-                            "ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=0} | Out-Null }",
-                            "Restore NetBIOS over TCP/IP default");
-                    break;
-                // Laptop: registry, powercfg and adapter-power backups cover every tweak
-            }
+            _schemeRestored = false;
+            var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var r = restoreOwner(tweakKey, applied);
+            if (applied.Contains(tweakKey)) revertCommands(tweakKey, legacy: false);
             r.AddRange(_results);
             return r;
+        }
+
+        // Backups from before 1.6.0 were kept per category, so they still undo per category. Those
+        // without Applied markers (pre-1.5) fall back to the persisted applied-tweak list.
+        public static List<tweakResult> undoLegacyCategory(string category)
+        {
+            clearResults();
+            _schemeRestored = false;
+            var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var r = restoreOwner(legacyOwner(category), applied);
+            var keys = applied.Count > 0
+                ? applied.ToList()
+                : tweakCatalog.allKeysIn(category).Where(appliedState.isApplied).ToList();
+            foreach (var k in keys) revertCommands(k, legacy: true);
+            r.AddRange(_results);
+            return r;
+        }
+
+        // Everything this app has backed up: every tweak, then every pre-1.6 category
+        public static List<tweakResult> undoAll(out List<string> undoneKeys)
+        {
+            var all = new List<tweakResult>();
+            undoneKeys = undoableTweaks();
+            foreach (var key in undoneKeys) all.AddRange(undoTweak(key));
+            foreach (var cat in legacyCategories())
+            {
+                undoneKeys.AddRange(tweakCatalog.allKeysIn(cat));
+                all.AddRange(undoLegacyCategory(cat));
+            }
+            return all;
+        }
+
+        private const string balancedPlan = "381b4222-f694-41f0-9685-ff5bb260df2e";
+        private const string rdpFirewallGroup = "@FirewallAPI.dll,-28752";   // "Remote Desktop" in every display language
+
+        private static void revertCommands(string key, bool legacy)
+        {
+            switch (key)
+            {
+                // ── Performance
+                case "Perf_PowerPlan":
+                    // Backups from 1.6.0 on hold the plan you had; older ones (or a deleted plan) fall back to Balanced
+                    if (!_schemeRestored) runCommand($"powercfg -setactive {balancedPlan}", "Switch to the Balanced power plan");
+                    invalidatePower();
+                    break;
+                case "Perf_SysMain":        enableService("SysMain"); break;
+                case "Perf_WSearch":        enableService("WSearch", "delayed-auto"); break;   // Windows default is Automatic (Delayed Start)
+                case "Perf_NtfsLastAccess": runCommand("fsutil behavior set disablelastaccess 2", "Restore NTFS last-access (system managed)"); break;
+                case "Perf_8Dot3":          runCommand("fsutil behavior set disable8dot3 2", "Restore 8.3 filenames (per-volume default)"); break;
+                case "Perf_Hibernate":      runCommand("powercfg -h on", "Re-enable hibernation"); break;
+                case "Perf_MemCompression":
+                    runPowerShell("Enable-MMAgent -MemoryCompression", "Re-enable memory compression");
+                    runPowerShell("Enable-MMAgent -PageCombining", "Re-enable page combining");
+                    break;
+
+                // ── Privacy
+                case "Priv_DiagTrack":
+                    enableService("DiagTrack");
+                    // These three default to Manual (demand) — "auto" would leave them running permanently
+                    foreach (var s in new[] { "dmwappushservice", "RetailDemo", "WerSvc" }) enableService(s, "demand");
+                    break;
+                case "Priv_TelemetryTasks": foreach (var t in telemetryTasks) setTask(t, true); break;
+                case "Priv_WER":            setTask(werQueueTask, true); break;
+                case "Priv_HostsBlock":     removeHostsBlockList(); break;
+
+                // ── Responsiveness
+                case "Resp_PlatformTick":
+                    runCommand("bcdedit /deletevalue useplatformtick 2>nul",  "Restore platform tick default");
+                    runCommand("bcdedit /deletevalue useplatformclock 2>nul", "Restore platform clock default");
+                    break;
+                case "Resp_ClassicContext":
+                    // The classic menu lives in its own CLSID key — remove the whole key to bring back the Win11 menu
+                    try { Registry.CurrentUser.DeleteSubKeyTree(classicMenuClsid, throwOnMissingSubKey: false); report("Restore Windows 11 context menu"); }
+                    catch (Exception ex) { report("Restore Windows 11 context menu", false, ex.Message); }
+                    break;
+                case "Resp_HideGallery":
+                    // The registry restore removed our value; drop the per-user Gallery key too if that left it
+                    // empty, so it can't shadow the machine-wide registration under HKCR.
+                    try
+                    {
+                        bool empty;
+                        using (var k = Registry.CurrentUser.OpenSubKey(galleryClsid))
+                            empty = k != null && k.ValueCount == 0 && k.SubKeyCount == 0;
+                        if (empty) Registry.CurrentUser.DeleteSubKey(galleryClsid, throwOnMissingSubKey: false);
+                    }
+                    catch (Exception ex) { report("Remove empty Gallery key", false, ex.Message); }
+                    break;
+
+                // ── Network
+                case "Net_Nagle":        if (legacy) removeLegacyNagle(); break;   // 1.6.0+ restores TcpAckFrequency from its backups
+                case "Net_TCPAutoTune":  runCommand("netsh int tcp set global autotuninglevel=normal", "Restore TCP auto-tuning"); break;
+                case "Net_LargeOffload": runPowerShell(lso("Enabled"), "Re-enable Large Send Offload (LSO)"); break;
+
+                // ── Advanced
+                case "Adv_DynamicTick": runCommand("bcdedit /deletevalue disabledynamictick 2>nul", "Restore dynamic tick default"); break;
+                case "Adv_CoreParking": runCommand(coreParking(0), "Restore CPU core parking"); break;   // 0 = Windows-managed, park freely
+                case "Adv_TscSync":     runCommand("bcdedit /deletevalue tscsyncpolicy 2>nul", "Restore TSC sync policy default"); break;
+                case "Adv_X2Apic":      runCommand("bcdedit /deletevalue x2apicpolicy 2>nul",  "Restore x2APIC policy default"); break;
+
+                // ── Security
+                case "Sec_NetBIOS":
+                    // 0 = use the NetBIOS setting from the DHCP server (Windows default)
+                    runPowerShell(
+                        "Get-CimInstance Win32_NetworkAdapterConfiguration | Where-Object { $_.TcpipNetbiosOptions -ne $null } | " +
+                        "ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=0} | Out-Null }",
+                        "Restore NetBIOS over TCP/IP default");
+                    break;
+                case "Sec_RDP":
+                    // 1.6.0+ saved exactly which rules were on and restores them from the backup. 1.5.x
+                    // switched the whole group off by its English name: turn it back on if RDP is allowed again.
+                    if (legacy && Registry.GetValue(ctl + @"\Terminal Server", "fDenyTSConnections", 1) is int and 0)
+                        runPowerShell($"Enable-NetFirewallRule -Group '{rdpFirewallGroup}' -ErrorAction Stop", "Re-enable Remote Desktop firewall rules");
+                    break;
+
+                // ── Retired tweaks: only reachable through backups an older version wrote
+                case "Game_NvidiaTelemetry":
+                    foreach (var s in nvidiaServices) enableService(s);
+                    foreach (var t in nvidiaTasks) setTask(t, true);
+                    break;
+                case "Adv_CPUThrottle":
+                    runCommand("powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PERFAUTONOMOUS 1 & powercfg -setactive SCHEME_CURRENT",
+                               "Restore CPU autonomous (Speed Shift / CPPC) mode");
+                    invalidatePower();
+                    break;
+                // Laptop and the rest: registry, powercfg and adapter-power backups cover everything
+            }
         }
 
         // ── BLOATWARE ─────────────────────────────────────────────────────
@@ -1180,7 +1493,6 @@ namespace Win11Optimizer
             ["Bloat_Office"]    = new[] { "*OfficeHub*",  "*OneNote*" },
             ["Bloat_3D"]        = new[] { "*3DViewer*",   "*Print3D*" },
             ["Bloat_Copilot"]   = new[] { "*Microsoft.Copilot*", "*Windows.Ai.Copilot*" },
-            ["Bloat_Cortana"]   = new[] { "*549981C3F5F10*" },
             ["Bloat_HelpApps"]  = new[] { "*GetHelp*", "*Getstarted*", "*WindowsFeedbackHub*" },
             ["Bloat_Outlook"]   = new[] { "*OutlookForWindows*", "*windowscommunicationsapps*" },
             ["Bloat_Misc"]      = new[] { "*MixedReality.Portal*", "*DevHome*", "*PowerAutomateDesktop*" },
@@ -1202,23 +1514,10 @@ namespace Win11Optimizer
         {
             switch (advancedKey)
             {
-                case "ProcessorScheduling":
-                    dw(ctl + @"\PriorityControl", "Win32PrioritySeparation", 38, "Processor scheduling: programs"); break;
                 case "DisableDynamicTick":
                     runCommand("bcdedit /set disabledynamictick yes", "Disable dynamic tick"); break;
-                case "DisableCpuThrottling":
-                    dw(ctl + @"\Power\PowerSettings\" + subProcessor + @"\893dee8e-2bef-41e0-89c6-b55d0929964c", "ValueMax", 0, "Disable CPU throttling");
-                    runCommand("powercfg -setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PERFAUTONOMOUS 0 & powercfg -setactive SCHEME_CURRENT",
-                        "Apply CPU throttle policy"); break;
                 case "EnableTrim":
                     runCommand("fsutil behavior set disabledeletenotify 0", "Enable SSD TRIM"); break;
-                case "AggressiveAnimations":
-                    setRegistry(desktop, "UserPreferencesMask", new byte[] { 0x90, 0x12, 0x03, 0x80, 0x10, 0x00, 0x00, 0x00 },
-                        RegistryValueKind.Binary, "Disable all UI animations");
-                    dw(explorerAdvanced, "TaskbarAnimations", 0, "Disable taskbar animations");
-                    sz(desktop + @"\WindowMetrics", "MinAnimate", "0", "Disable minimize animations");
-                    dw(explorerAdvanced, "ListviewShadow", 0, "Disable listview shadows");
-                    sz(desktop, "FontSmoothing", "2", "Keep ClearType smoothing"); break;
             }
         }
 
@@ -1306,7 +1605,7 @@ namespace Win11Optimizer
                 case "Perf_SysMain":        disableService("SysMain"); break;
                 case "Perf_WSearch":        disableService("WSearch"); break;
                 case "Perf_StartupDelay":   dw(cuCv + @"\Explorer\Serialize", "StartupDelayInMSec", 0, "Remove startup delay"); break;
-                case "Perf_VisualFX":       dw(cuCv + @"\Explorer\VisualEffects", "VisualFXSetting", 2, "Visual effects: best performance"); break;
+                case "Perf_VisualFX":       applyVisualEffects(); break;
                 case "Perf_NtfsLastAccess": runCommand("fsutil behavior set disablelastaccess 1", "Disable NTFS last-access"); break;
                 case "Perf_8Dot3":          runCommand("fsutil behavior set disable8dot3 1", "Disable 8.3 filenames"); break;
                 case "Perf_Hibernate":      runCommand("powercfg -h off", "Disable hibernation"); break;
@@ -1315,9 +1614,8 @@ namespace Win11Optimizer
                     // Page combining wastes CPU cycles combining identical pages — low value on 16GB+ systems
                     runPowerShell("Disable-MMAgent -PageCombining", "Disable page combining"); break;
                 case "Perf_TimerRes":
-                    try { timeBeginPeriod(1); report("Request 1ms timer resolution"); }
-                    catch (Exception ex) { report("Set timer resolution", false, ex.Message); }
-                    dw(ctl + @"\Session Manager\kernel", "GlobalTimerResolutionRequests", 1, "Persist high-res timer"); break;
+                    // Only the policy matters — the old in-process timeBeginPeriod(1) lasted until this app closed
+                    dw(ctl + @"\Session Manager\kernel", "GlobalTimerResolutionRequests", 1, "Global timer resolution requests"); break;
                 case "Perf_Widgets":        dw(lmPol + @"\Dsh", "AllowNewsAndInterests", 0, "Disable Widgets board"); break;
                 case "Perf_FastStartup":    dw(ctl + @"\Session Manager\Power", "HiberbootEnabled", 0, "Disable Fast Startup"); break;
                 case "Perf_ReservedStorage": applyReservedStorage(); break;
@@ -1334,7 +1632,6 @@ namespace Win11Optimizer
                 case "Priv_BingStart":
                     dw(cuPol + @"\Explorer", "DisableSearchBoxSuggestions", 1, "Disable Bing in Start");
                     dw(cuCv + @"\Search", "BingSearchEnabled", 0, "Disable Bing Search"); break;
-                case "Priv_Cortana":        dw(cuCv + @"\Search", "CortanaConsent", 0, "Disable Cortana consent"); break;
                 case "Priv_ActivityFeed":
                     dw(lmPol + @"\Windows\System", "EnableActivityFeed",    0, "Disable Activity Feed");
                     dw(lmPol + @"\Windows\System", "PublishUserActivities", 0, "Disable publishing activities");
@@ -1349,7 +1646,6 @@ namespace Win11Optimizer
                 case "Priv_TelemetryTasks": foreach (var t in telemetryTasks) setTask(t, false); break;
                 case "Priv_AppTracking":    dw(explorerAdvanced, "Start_TrackProgs", 0, "Disable app launch tracking"); break;
                 case "Priv_Feedback":       dw(cuSw + @"\Siuf\Rules", "NumberOfSIUFInPeriod", 0, "Disable feedback requests"); break;
-                case "Priv_ChatIcon":       dw(explorerAdvanced, "TaskbarMn", 0, "Disable Chat/Teams icon"); break;
                 case "Priv_Recall":
                     dw(windowsAiPolicy, "DisableAIDataAnalysis", 1, "Disable Windows Recall (machine)");
                     dw(cuPol + @"\WindowsAI", "DisableAIDataAnalysis", 1, "Disable Windows Recall (user)"); break;
@@ -1491,16 +1787,7 @@ namespace Win11Optimizer
                 case "Game_FSO":
                     dw(cu + @"\System\GameConfigStore", "GameDVR_FSEBehaviorMode",          2, "Disable FSO globally");
                     dw(cu + @"\System\GameConfigStore", "GameDVR_HonorUserFSEBehaviorMode", 1, "Honor FSO setting"); break;
-                case "Game_GPUPower":
-                    dw(gpuClassKey, "PerfLevelSrc", 0x3322, "GPU: Prefer Maximum Performance");
-                    // "Turn off display after" = never while plugged in. Backed up, so Undo gives the old timeout back
-                    if (activeSchemeGuid() is string scheme) applyPowerPart(displayNeverOffAc, scheme);
-                    else report("GPU power: keep display awake", false, "Could not read active power scheme");
-                    break;
                 case "Game_WindowedOpt":    applyWindowedOptimisations(); break;
-                case "Game_NvidiaTelemetry":
-                    foreach (var s in nvidiaServices) disableService(s);
-                    foreach (var t in nvidiaTasks) setTask(t, false); break;
                 case "Game_StickyKeys":
                     // Keeps the accessibility features usable from Settings — only the 5×Shift / hold-key hotkeys are turned off
                     sz(cuPanel + @"\Accessibility\StickyKeys",        "Flags", "506", "Disable Sticky Keys hotkey");
@@ -1508,7 +1795,7 @@ namespace Win11Optimizer
                     sz(cuPanel + @"\Accessibility\Keyboard Response", "Flags", "122", "Disable Filter Keys hotkey"); break;
 
                 // ── NETWORK ───────────────────────────────────────────
-                case "Net_Nagle":           modifyNagle(true); break;
+                case "Net_Nagle":           applyDelayedAck(); break;
                 case "Net_RSS":             runCommand("netsh int tcp set global rss=enabled", "Enable RSS"); break;
                 case "Net_TCPAutoTune":     runCommand("netsh int tcp set global autotuninglevel=normal", "TCP auto-tuning"); break;
                 case "Net_Throttle":        dw(mmProfile, "NetworkThrottlingIndex", unchecked((int)0xffffffff), "Disable network throttling"); break;
@@ -1557,12 +1844,14 @@ namespace Win11Optimizer
                     dw(lmCv + @"\Policies\Explorer", "NoDriveTypeAutoRun", 0xFF, "Disable AutoRun (machine)"); break;
                 case "Sec_RDP":
                     dw(ctl + @"\Terminal Server", "fDenyTSConnections", 1, "Disable RDP");
-                    runCommand("netsh advfirewall firewall set rule group=\"Remote Desktop\" new enable=no 2>nul", "Block RDP firewall rule"); break;
+                    applyRdpFirewall(); break;
                 case "Sec_SMBv1":
                     runPowerShell("Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force", "Disable SMBv1 server");
                     runPowerShell("Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart", "Remove SMBv1 feature"); break;
                 case "Sec_NetBIOS":
-                    runPowerShell("Get-WmiObject Win32_NetworkAdapterConfiguration | Where-Object { $_.TcpipNetbiosOptions -ne $null } | ForEach-Object { $_.SetTcpipNetbios(2) }",
+                    // CIM, not the deprecated Get-WmiObject (gone from PowerShell 7; Undo already used CIM)
+                    runPowerShell("Get-CimInstance Win32_NetworkAdapterConfiguration | Where-Object { $_.TcpipNetbiosOptions -ne $null } | " +
+                                  "ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=2} | Out-Null }",
                         "Disable NetBIOS over TCP/IP"); break;
                 case "Sec_LLMNR":           dw(lmPol + @"\Windows NT\DNSClient", "EnableMulticast", 0, "Disable LLMNR"); break;
                 case "Sec_Firewall":        applyFirewall(); break;

@@ -5,11 +5,15 @@
 ; Requires Inno Setup 6+: https://jrsoftware.org/isinfo.php
 ;
 ; USAGE: run build-release.cmd in the repo root. It publishes the portable exe to
-; publish\ (the .csproj already sets single-file / self-contained / win-x64) and then
-; compiles this script. By hand, from this folder:
+; publish\ (the .csproj already sets single-file / self-contained / win-x64), signs it when
+; a certificate is configured, and then compiles this script. By hand, from this folder:
 ;   1. dotnet publish Win11Optimizer.csproj -c Release -o publish
 ;   2. ISCC.exe Win11Optimizer.iss
 ;   Output: installer_output\Win11Optimizer-Setup.exe
+;
+; SIGNING: build-release.cmd passes /DSIGN plus /Ssigntool=<signtool command> when a code-signing
+; certificate is set up (see docs\SIGNING.md). Then Setup.exe and the uninstaller it writes are
+; signed too. Without /DSIGN the script builds unsigned, exactly as before.
 ; ─────────────────────────────────────────────────────────────────────────
 
 #define MyAppName "Win11 Optimizer"
@@ -48,6 +52,10 @@ WizardStyle=modern
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+#ifdef SIGN
+SignTool=signtool
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -66,10 +74,27 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
-[UninstallDelete]
-; Clean up the app's own state files on uninstall — leave the user's registry
-; tweaks alone (those are Windows settings, not app files, and undoing them
-; on uninstall would be surprising/destructive behavior). Everything the app
-; writes now lives under Data\ next to the exe (see AppPaths.cs) instead of
-; loose in the install folder, so removing that one subfolder covers it.
-Type: filesandordirs; Name: "{app}\Data"
+[Code]
+// Uninstalling leaves the user's tweaks alone (they're Windows settings, and undoing them on
+// uninstall would be surprising). It used to delete Data\ unconditionally, which threw away
+// tweaks_backup.json — the only record of the original values — so a reinstalled copy could
+// no longer undo anything. Now the user decides, and keeping it is the default. A silent
+// uninstall (/SILENT, /VERYSILENT) always keeps it.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: String;
+begin
+  if CurUninstallStep <> usPostUninstall then Exit;
+  DataDir := ExpandConstant('{app}\Data');
+  if not DirExists(DataDir) then Exit;
+  if UninstallSilent then Exit;
+  if MsgBox('Keep Win11 Optimizer''s Undo backups and run history?' + #13#10#13#10 +
+            'They hold the original value of every setting the app changed, so a copy you install later can still undo your tweaks. ' +
+            'Your Windows settings are not changed either way.' + #13#10#13#10 +
+            'Yes = keep them (recommended)    No = delete them',
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then
+  begin
+    DelTree(DataDir, True, True, True);
+    RemoveDir(ExpandConstant('{app}'));
+  end;
+end;

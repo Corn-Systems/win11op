@@ -11,5 +11,6 @@ namespace Win11Optimizer
         public string advancedKey   { get; set; }
         public string tweakKey      { get; set; }
         public string whatItChanges { get; set; }   // what this tweak actually changes — shown in the hover tooltip
+        public int    minBuild      { get; set; }   // first Windows build it works on; 0 = any
     }
 }

@@ -179,9 +179,9 @@ namespace Win11Optimizer
                 case "WinOld":
                     if (!Directory.Exists(windowsOld)) return;
                     // Windows.old contains TrustedInstaller-owned files — take ownership first
-                    cmd($"takeown /F \"{windowsOld}\" /R /D Y >nul 2>&1");
-                    cmd($"icacls \"{windowsOld}\" /grant administrators:F /T /C >nul 2>&1");
-                    cmd($"rd /s /q \"{windowsOld}\"");
+                    cmd($"takeown /F \"{windowsOld}\" /R /D Y >nul 2>&1", proc.longTimeoutMs);
+                    cmd($"icacls \"{windowsOld}\" /grant administrators:F /T /C >nul 2>&1", proc.longTimeoutMs);
+                    cmd($"rd /s /q \"{windowsOld}\"", proc.longTimeoutMs);
                     return;
                 case "EventLogs":
                     cmd("wevtutil cl Application");
@@ -190,7 +190,7 @@ namespace Win11Optimizer
                 case "ComponentStore":
                     // Removes superseded component versions from WinSxS. Deliberately NOT /ResetBase —
                     // that would make installed updates permanent and remove the ability to uninstall them.
-                    cmd("Dism.exe /Online /Cleanup-Image /StartComponentCleanup");
+                    cmd("Dism.exe /Online /Cleanup-Image /StartComponentCleanup", proc.longTimeoutMs);
                     return;
                 case "RecycleBin":
                     shEmptyRecycleBin(IntPtr.Zero, null, sherbNoconfirmation | sherbNoprogressui | sherbNosound);
@@ -231,9 +231,9 @@ namespace Win11Optimizer
             catch (Exception ex) { sessionLog.write("RECYCLE BIN", ex); return 0; }
         }
 
-        private static void cmd(string command)
+        private static void cmd(string command, int timeoutMs = proc.defaultTimeoutMs)
         {
-            try { proc.cmd(command); }
+            try { proc.cmd(command, timeoutMs); }
             catch (Exception ex) { sessionLog.write("CLEANUP", ex); }
         }
     }
