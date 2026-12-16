@@ -48,4 +48,9 @@
 
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- CornClean's engine. A ProjectReference, so it compiles into the same single-file exe -->
+    <ProjectReference Include="..\CornClean.Core\CornClean.Core.csproj" />
+  </ItemGroup>
+
 </Project>

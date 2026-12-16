@@ -19,7 +19,7 @@ namespace Win11Optimizer
         private const string rule       = "└─────────────────────────────────────";
 
         private static readonly string[] sidebarCategories =
-            ["All", .. tweakCatalog.categoryOrder, "Startup", "Services", "History", "Driver Cleanup", "Disk Cleanup"];
+            ["All", .. tweakCatalog.categoryOrder, "Startup", "Services", "History", "Driver Cleanup", "Clean"];
 
         private static readonly Dictionary<string, string> catEmoji = new()
         {
@@ -37,7 +37,7 @@ namespace Win11Optimizer
             ["Services"]       = "🛠",
             ["History"]        = "📋",
             ["Driver Cleanup"] = "🔧",
-            ["Disk Cleanup"]   = "🧹",
+            ["Clean"]          = "🧹",
         };
 
         private Panel           _topBar, _sidebar, _mainArea, _bottomBar, _logPanel, _searchBar, _histPanel;
@@ -484,8 +484,14 @@ namespace Win11Optimizer
                 ["Startup"]        = new startupTab(),
                 ["Services"]       = new servicesTab(),
                 ["Driver Cleanup"] = new driverCleanupTab(),
-                ["Disk Cleanup"]   = new diskCleanupTab(),
+                ["Clean"]          = new cleanPanel(),
             };
+            // CornClean reports through the bottom bar's status label and progress bar
+            if (_tabs["Clean"] is cleanPanel clean)
+            {
+                clean.statusChanged   += setStatus;
+                clean.progressChanged += setProgress;
+            }
 
             _mainArea.Controls.Add(_histPanel);
             _mainArea.Controls.AddRange(_tabs.Values.ToArray<Control>());

@@ -5,6 +5,27 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Unreleased]
+
+### ✨ Added
+- **🧹 Clean tab (CornClean).** CornClean, the Corn Systems disk cleaner, is now built into the app and replaces Disk Cleanup. Its engine is a separate class library (`CornClean.Core`) in the same solution, compiled into the same single-file exe.
+  - Scan → Preview → Clean: the scan lists what each item would remove, and Clean removes exactly that list.
+  - **Holding area.** Cleaned files wait in `Data\CornClean\Holding\` for 7 days. **↩ Restore All** puts them back and **🗑 Purge Now** frees the space early. The status line is honest about it: *Freed: 1.2 GB · Held for restore: 3.4 GB · purges in 7 days*.
+  - Items: temp files (older than 24 hours), Windows Update and Delivery Optimization caches (their services are paused while it runs), thumbnail cache, error reports and crash dumps, DirectX/NVIDIA/AMD shader caches, and Chrome/Edge/Firefox caches (only while that browser is closed). Recycle Bin, DISM component cleanup and `Windows.old` are marked **Permanent**, start unticked and always ask first.
+  - Progress and status show in the bottom bar.
+- **CLI:** `--clean [ids]`, `--clean --dry-run`, `--no-hold`, `--clean-restore` and `--list-clean`. `--clean --silent` cleans the recommended set and never runs a permanent item unless it's named.
+
+### 🔒 Safety
+- CornClean never follows junctions or symlinks, only acts on files inside the folders it knows, and re-checks every path right before acting, so a folder replaced by a link after the scan is refused.
+- Files in use are skipped and counted instead of failing the run. Files that changed since the scan are left alone.
+- Restore only moves a file back inside the folder it came from, so an edited manifest can't move files elsewhere.
+- The app's own folder and the holding area are never cleaned (a portable copy run from `%TEMP%` used to be in reach of the temp cleaner).
+
+### 🗑 Removed
+- The Disk Cleanup tab. CornClean covers it, except Prefetch (deleting it only slows the next launches) and clearing the Application/System event logs (it frees almost nothing and throws away troubleshooting history).
+
+---
+
 ## [1.6.0] - 2026-12-12
 
 ### ✨ Added

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- CornClean's engine: scanning, cleaning, the holding area and restore. No UI, so win11op's
+       Clean tab, the clean CLI flags and a future standalone CornClean app all share one cleaner.
+       win11op references it with a ProjectReference, so it is bundled into the single-file exe. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>CornClean.Core</AssemblyName>
+    <RootNamespace>CornSystems.CornClean</RootNamespace>
+    <Company>Corn Systems</Company>
+    <Product>CornClean</Product>
+    <Copyright>Copyright © 2026 Connor J.</Copyright>
+    <Version>0.1.0</Version>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+</Project>

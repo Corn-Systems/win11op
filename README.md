@@ -34,6 +34,9 @@ Win11Optimizer.exe --apply gaming.w11profile [--dry-run] [--silent] [--no-restor
 Win11Optimizer.exe --reapply [--dry-run] [--silent]
 Win11Optimizer.exe --undo <TweakKey | Category | all> [--silent]
 Win11Optimizer.exe --list-tweaks
+Win11Optimizer.exe --clean [temp,wucache,...] [--dry-run] [--no-hold] [--silent]
+Win11Optimizer.exe --clean-restore [--silent]
+Win11Optimizer.exe --list-clean
 Win11Optimizer.exe --help
 ```
 
@@ -41,6 +44,7 @@ Win11Optimizer.exe --help
 - `--reapply` puts back the tweaks you applied that Windows has since reverted. It works well as a scheduled task that runs at sign-in.
 - `--undo` takes one tweak key, a category name, or `all`.
 - `--require-restore-point` stops without changing anything if a restore point can't be made.
+- `--clean` runs CornClean. With no ids it cleans the recommended set; `--list-clean` shows every id. Files go to the holding area unless you add `--no-hold`, and `--clean-restore` puts them back. `--clean --dry-run` only scans and reports sizes. Permanent items (`recyclebin`, `winsxs`, `windowsold`) only run when you name them, so `--clean --silent` in a setup script can never empty someone's Recycle Bin.
 
 Output goes to the console and to `cli_run.log`. Run it from an elevated prompt.
 
@@ -73,17 +77,26 @@ The **🛠 God Mode** button in the bottom bar puts a `GodMode.{ED7BA470-8E54-46
 ### Driver Cleanup
 Lists the packages in the Windows Driver Store (`pnputil /enum-drivers`) and checks each one against the drivers your devices are using right now. Packages in use are locked. Unused ones, like old GPU drivers left behind by updates or drivers for hardware you no longer have, can be removed in a batch. You see roughly how much space you'll get back before you confirm.
 
-### Disk Cleanup
-Covers the places the built-in Disk Cleanup tool skips or hides:
+### 🧹 Clean (CornClean)
+The Clean tab is **CornClean**, the Corn Systems disk cleaner, built into the app. Its engine lives in its own project (`CornClean.Core`) and has no UI, so the tab, the `--clean` command line and a future standalone CornClean all use the same cleaner. It replaces the old Disk Cleanup tab.
 
-- Windows Update cache and Delivery Optimization cache
-- Temp files, DirectX shader cache, thumbnail cache
-- Error reports and crash dumps
-- Browser caches for Chrome, Edge and Firefox (caches only; cookies and passwords aren't touched)
-- The Component Store (WinSxS, via DISM `StartComponentCleanup`), which often frees several GB
-- Prefetch, the Recycle Bin, `Windows.old`, and the Application/System event logs
+It works like **👁 Preview Changes**: **Scan** shows what each item would remove and how big it is, and **Clean** removes exactly that list.
 
-Each category is scanned first so you can see how much space it would free, and it's marked **Safe** or **Caution**. Caution items (Recycle Bin, `Windows.old`, Prefetch, event logs) start unchecked. The amount freed is measured before and after, so files that were locked and skipped don't count.
+- Temp files (anything from the last 24 hours is left alone), Windows Update cache, Delivery Optimization cache
+- Thumbnail cache, error reports and crash dumps, DirectX / NVIDIA / AMD shader caches
+- Chrome, Edge and Firefox caches, only while that browser is closed (cookies, passwords and history aren't touched)
+- **Permanent**, always unticked and always confirmed: Recycle Bin, Component Store cleanup (DISM `StartComponentCleanup`, never `/ResetBase`) and `Windows.old`
+
+**Holding area.** Cleaned files are moved to `Data\CornClean\Holding\` and kept for 7 days, so **↩ Restore All** can put them back if something misses them. Holding a file doesn't free its space until it's purged, and the tab says so: *Freed: 1.2 GB · Held for restore: 3.4 GB · purges in 7 days*. **🗑 Purge Now** frees the space straight away. Untick *Hold cleaned files* to delete instead. Permanent items never go through the holding area.
+
+**What keeps it safe:**
+- It never follows a junction or symlink. A classic cleaner bug is following a link out of a temp folder and deleting what's on the other side; CornClean skips links completely.
+- It only touches files inside the folders it knows, and checks each path again right before acting, so a folder swapped for a link after the scan is refused.
+- Files in use are skipped and counted, never a reason to fail the run. Files that changed since the scan are left alone too.
+- Restore only puts a file back inside the folder it came from, so an edited holding manifest can't be used to move files anywhere else.
+- The app's own folder and the holding area are never cleaned, even when a portable copy runs from `%TEMP%`.
+
+Left out on purpose: Prefetch, registry cleaning and "RAM boost". They don't help and they don't fit a cleaner you're meant to trust.
 
 ### What's New
 When the app has been updated, it offers to open the release notes on GitHub.
@@ -331,6 +344,8 @@ To build only the portable exe, run this from `buildwinop`. The single-file, sel
 dotnet publish Win11Optimizer.csproj -c Release -o publish
 ```
 
+The solution has two projects: `buildwinop` (the app) and `CornClean.Core` (CornClean's cleaning engine, a class library with no UI). The app references the engine with a `ProjectReference`, so it still publishes as one exe.
+
 The installer puts the app in Program Files, adds Start menu (and optionally desktop) shortcuts and registers an uninstaller. The app still asks for Administrator every time it starts (set in `App.manifest`), same as the portable exe.
 
 When you uninstall, you're asked whether to keep the Undo backups and history (`Data\`). Keeping them is the default, so a copy you install later can still undo your tweaks.
@@ -348,7 +363,7 @@ When you uninstall, you're asked whether to keep the Undo backups and history (`
 - Applied tweaks are tracked one by one in `Data\applied_tweaks.json`.
 - Startup types changed in the Services tab are saved in `Data\services_backup.json` so they can be restored exactly.
 - Component Store cleanup runs DISM and can take several minutes. It doesn't use `/ResetBase`, so you can still uninstall updates afterwards.
-- Browser cleanup only clears caches. Cookies, passwords and history are never deleted. Close your browsers first for a better clean (files in use are skipped).
+- Browser cleanup only clears caches. Cookies, passwords and history are never deleted. A browser's cache is skipped while that browser is running.
 - The Recall and Click to Do tweaks do nothing on PCs that aren't Copilot+ PCs, so they're safe to apply anywhere.
 - Undoing *Block Telemetry Hosts* removes the block from the hosts file.
 - Startup folder shortcuts can be disabled as well as deleted. The Startup Manager uses the same `StartupApproved` flag as Task Manager, so a change in one shows up in the other.
@@ -359,7 +374,7 @@ When you uninstall, you're asked whether to keep the Undo backups and history (`
 - *Unhide Processor Boost Mode* only shows the option in Advanced Power Settings. It doesn't change how boost works. Pick a mode yourself; the "aggressive" options mean different things on Intel, AMD and laptops, so the app doesn't choose one for you.
 - *Disable Windows Copilot* only stops Copilot opening. It doesn't remove the taskbar icon.
 - Driver Cleanup only removes packages that aren't in use by any device, and "Select Unused" follows the same rule. If you plug that device back in, Windows will reinstall the driver.
-- Disk Cleanup skips locked files instead of failing, and the amount freed is measured, not estimated.
+- CornClean skips files in use instead of failing, and reports freed and held space separately. Held files still take up space until they're purged.
 - DNS over HTTPS only changes the DNS of connected physical adapters. VPN and virtual adapters, and adapters pointed at a local resolver (`127.x`), are left alone. Undo puts each adapter's old servers back, or sets it back to automatic (DHCP).
 - Firewall, DNS, Reserved Storage and PowerShell 2.0 changes are saved as structured entries in `tweaks_backup.json` and checked before Undo runs them, so an edited backup file can't inject commands.
 - *Disable VBS & Memory Integrity* won't work if VBS is locked on in firmware (UEFI lock).

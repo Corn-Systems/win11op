@@ -12,18 +12,20 @@ namespace Win11Optimizer
     //   Win11Optimizer.exe --reapply [--dry-run] [--silent] [--no-restore-point | --require-restore-point]
     //   Win11Optimizer.exe --undo <TweakKey | Category | all> [--silent]
     //   Win11Optimizer.exe --list-tweaks
+    //   Win11Optimizer.exe --clean [ids] [--dry-run] [--no-hold] [--silent]   (CornClean — see CliRunner.Clean.cs)
+    //   Win11Optimizer.exe --clean-restore | --list-clean
     //   Win11Optimizer.exe --help
     //
     // Designed for fresh-install scripting (pairs with CornDownloader): export a profile once,
     // then apply it on any machine with one command. --reapply suits a scheduled task that puts
     // back whatever a Windows update reverted.
-    public static class cliRunner
+    public static partial class cliRunner
     {
         [DllImport("kernel32.dll", EntryPoint = "AttachConsole")] private static extern bool attachConsole(int pid);
         [DllImport("kernel32.dll", EntryPoint = "AllocConsole")]  private static extern bool allocConsole();
         private const int attachParentProcess = -1;
         private static readonly string[] helpFlags = { "--help", "-h", "/?" };
-        private static readonly string[] modeFlags = { "--apply", "--reapply", "--undo", "--list-tweaks" };
+        private static readonly string[] modeFlags = { "--apply", "--reapply", "--undo", "--list-tweaks", "--clean", "--clean-restore", "--list-clean" };
 
         // Named exit codes — scripts and deployment tools branch on these
         public static class exitCodes
@@ -74,6 +76,9 @@ namespace Win11Optimizer
                     if (target == null) { log("ERROR: --undo needs a tweak key, a category or 'all'."); printHelp(); exitCode = exitCodes.badUsage; }
                     else exitCode = undo(target);
                 }
+                else if (args.Contains("--list-clean"))    listCleanTargets();
+                else if (args.Contains("--clean-restore")) exitCode = cleanRestore();
+                else if (args.Contains("--clean"))         exitCode = clean(valueAfter(args, "--clean"), dryRun, args.Contains("--no-hold"));
                 else if (args.Contains("--reapply")) exitCode = reapply(dryRun, noRp, needRp);
                 else
                 {
@@ -314,6 +319,18 @@ Headless usage:
 
   Win11Optimizer.exe --list-tweaks
       Prints every tweak key, grouped by category (for building profiles by hand).
+
+  Win11Optimizer.exe --clean [id1,id2,...] [--dry-run] [--no-hold] [--silent]
+      CornClean: cleans the listed items, or the recommended set when no ids are
+      given. Cleaned files wait in a holding area for 7 days so they can be put
+      back; --no-hold deletes them straight away. --dry-run only scans and reports.
+      Permanent items (recyclebin, winsxs, windowsold) only run when named.
+
+  Win11Optimizer.exe --clean-restore [--silent]
+      Puts back every file still in CornClean's holding area.
+
+  Win11Optimizer.exe --list-clean
+      Prints every CornClean item id.
 
   Win11Optimizer.exe --help
       Shows this text.

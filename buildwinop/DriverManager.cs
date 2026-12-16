@@ -113,7 +113,7 @@ namespace Win11Optimizer
                 if (candidates.Length == 0) return 0;
                 string match = candidates.Length == 1 ? candidates[0]
                     : candidates.FirstOrDefault(d => infVersion(Path.Combine(d, infName)) is string v && v.Equals(pkg.version, StringComparison.OrdinalIgnoreCase));
-                return match == null ? 0 : diskCleanupManager.dirSize(match);   // ambiguous → unknown, not a guess
+                return match == null ? 0 : CornSystems.CornClean.Scanner.DirectorySize(match);   // ambiguous → unknown, not a guess
             }
             catch (Exception ex) { sessionLog.write("DRIVER SIZE", ex); return 0; }
         }

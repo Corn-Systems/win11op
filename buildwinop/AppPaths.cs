@@ -26,6 +26,7 @@ namespace Win11Optimizer
         public static string cliRunLog          => data("cli_run.log");
         public static string lastVersionFile    => data("last_version.txt");
         public static string lastBuildFile      => data("last_build.txt");   // Windows build at the last reverted-tweaks check
+        public static string cleanHoldingDir    => data(@"CornClean\Holding");  // CornClean's holding area (restore window before purge)
 
         private static string data(string name) => Path.Combine(dataDir, name);
 

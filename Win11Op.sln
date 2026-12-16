@@ -6,6 +6,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "buildwinop", "buildwinop", 
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Win11Optimizer", "buildwinop\Win11Optimizer.csproj", "{4B74D4D5-0059-E689-3BF4-97868C4C04D3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CornClean.Core", "CornClean.Core\CornClean.Core.csproj", "{6C3E8A2B-5D41-4F7E-9B0A-3E2C7D1F8A64}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -16,6 +18,10 @@ Global
 		{4B74D4D5-0059-E689-3BF4-97868C4C04D3}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{4B74D4D5-0059-E689-3BF4-97868C4C04D3}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{4B74D4D5-0059-E689-3BF4-97868C4C04D3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6C3E8A2B-5D41-4F7E-9B0A-3E2C7D1F8A64}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6C3E8A2B-5D41-4F7E-9B0A-3E2C7D1F8A64}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6C3E8A2B-5D41-4F7E-9B0A-3E2C7D1F8A64}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6C3E8A2B-5D41-4F7E-9B0A-3E2C7D1F8A64}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
