@@ -64,7 +64,7 @@ namespace Win11Optimizer
         public tweakTile(tweakEntry entry)
         {
             this.entry     = entry;
-            Size      = new Size(Dpi.S(minWidth), Dpi.S(156));
+            Size      = new Size(Dpi.S(minWidth), Dpi.S(136));
             BackColor = theme.card;
             Margin    = new Padding(Dpi.S(5));
             Cursor    = Cursors.Hand;
@@ -93,20 +93,21 @@ namespace Win11Optimizer
                     });
                 }
 
-                // "Already applied" indicator — bottom-left dot + label
+                // "Already applied" indicator — dot + label at the right end of the category row
                 if (_applied != appliedSource.none && _status == tileStatus.none)
                 {
                     Color dot = _applied == appliedSource.detectedOnSystem ? theme.skyPurple : theme.success;
                     using var dotBr = new SolidBrush(dot);
                     using var txtBr = new SolidBrush(Color.FromArgb(200, dot));
-                    g.FillEllipse(dotBr, Dpi.S(10), Height - Dpi.S(15), Dpi.S(6), Dpi.S(6));
-                    g.DrawString("applied", theme.mono(8f), txtBr, Dpi.S(20), Height - Dpi.S(20));
+                    float x = Width - Dpi.S(8) - g.MeasureString("applied", theme.mono(8f)).Width;
+                    g.FillEllipse(dotBr, x - Dpi.S(8), Dpi.S(62), Dpi.S(6), Dpi.S(6));
+                    g.DrawString("applied", theme.mono(8f), txtBr, x, Dpi.S(57));
                 }
 
                 if (_statusText.Length > 0)
                 {
                     using var sb = new SolidBrush(_statusColor);
-                    g.DrawString(_statusText, theme.mono(8f), sb, Dpi.S(10), Height - Dpi.S(20));
+                    g.DrawString(_statusText, theme.mono(8f), sb, Width - Dpi.S(8) - g.MeasureString(_statusText, theme.mono(8f)).Width, Dpi.S(57));
                 }
 
                 if (unavailableReason != null)
@@ -135,7 +136,7 @@ namespace Win11Optimizer
                 new Label
                 {
                     Text = entry.description, Font = theme.ui(10f), ForeColor = theme.textDim, BackColor = Color.Transparent,
-                    Size = new Size(Dpi.S(256), Dpi.S(56)), Location = new Point(Dpi.S(7), Dpi.S(80)),
+                    Size = new Size(Dpi.S(256), Dpi.S(56)), Location = new Point(Dpi.S(7), Dpi.S(77)),
                     AutoEllipsis = true, UseMnemonic = false
                 },
                 new Label
@@ -171,6 +172,7 @@ namespace Win11Optimizer
             Cursor = off ? Cursors.Default : Cursors.Hand;
             _nameLabel.ForeColor = off ? theme.textSec : theme.textPri;
             _descLabel.ForeColor = off ? theme.textSec : theme.textDim;
+            _descLabel.Height    = Dpi.S(off ? 38 : 56);   // two lines, leaving the bottom one for the reason
             foreach (Control c in Controls) c.Cursor = Cursor;
             Invalidate();
         }

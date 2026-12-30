@@ -14,7 +14,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **CLI:** exit code `5` when Win11 Optimizer is already running.
 
 ### 🔄 Changed
-- **Bigger, easier to read text** in every tab, dialog and button, with boxes and rows resized to match. Tweak tiles now widen to fill the row at any window size. Disabled buttons are readable too.
+- **Bigger, easier to read text** in every tab, dialog and button, with boxes and rows resized to match. Tweak tiles now widen to fill the row at any window size, and are shorter so more fit on screen. Disabled buttons are readable too.
 - **New colours**, matching the website and the other Corn Systems apps, with themed scrollbars instead of the grey Windows ones.
 - Under the hood: the code is split into `Core/` and `UI/` with one class per file, and each registry tweak is defined once in `Core/RegistryTweaks.cs` for both applying and detecting it.
 - **The update check now needs your permission.** It used to contact GitHub at every launch without asking.
