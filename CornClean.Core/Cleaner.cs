@@ -7,152 +7,152 @@ using System.Threading.Tasks;
 
 namespace CornSystems.CornClean
 {
-    // Acts on a ScanResult: moves each file into the holding area (or deletes it), then runs the
+    // Acts on a scanResult: moves each file into the holding area (or deletes it), then runs the
     // special handlers (Recycle Bin, DISM, Windows.old). Only files the scan listed are touched,
     // and each one is checked again first:
     //   • still inside its root, with no folder on the way turned into a junction since the scan
     //   • not a link itself, and not rewritten since (newer than MinAge, or a different size)
     //   • in use / access denied → counted, logged, skipped. One locked file never fails a run.
-    public sealed class Cleaner
+    public sealed class cleaner
     {
-        private readonly HoldingArea _holding;
+        private readonly holdingArea _holding;
 
-        public Cleaner(HoldingArea holding) { _holding = holding; }
+        public cleaner(holdingArea holding) { _holding = holding; }
 
-        public Task<CleanResult> CleanAsync(ScanResult scan, bool useHoldingArea, IProgress<CleanProgress> progress = null, CancellationToken ct = default) =>
-            Task.Run(() => Clean(scan, useHoldingArea, progress, ct), CancellationToken.None);   // started even if ct fires: Clean handles it
+        public Task<cleanResult> cleanAsync(scanResult scan, bool useHoldingArea, IProgress<cleanProgress> progress = null, CancellationToken ct = default) =>
+            Task.Run(() => clean(scan, useHoldingArea, progress, ct), CancellationToken.None);   // started even if ct fires: Clean handles it
 
-        public CleanResult Clean(ScanResult scan, bool useHoldingArea, IProgress<CleanProgress> progress = null, CancellationToken ct = default)
+        public cleanResult clean(scanResult scan, bool useHoldingArea, IProgress<cleanProgress> progress = null, CancellationToken ct = default)
         {
             if (useHoldingArea && _holding == null) throw new InvalidOperationException("No holding area configured.");
-            var result = new CleanResult();
-            var items  = scan.Items.ToList();
-            int total  = items.Sum(i => i.Target.Kind == CleanKind.Files ? i.files.Count : 1), done = 0;
+            var result = new cleanResult();
+            var items  = scan.items.ToList();
+            int total  = items.Sum(i => i.target.kind == cleanKind.files ? i.fileList.Count : 1), done = 0;
             long bytes = 0;
 
-            HoldingSession session = null;
-            bool wantHold = useHoldingArea && items.Any(i => i.Target.Restorable && i.Target.Kind == CleanKind.Files && i.files.Count > 0);
+            holdingSession session = null;
+            bool wantHold = useHoldingArea && items.Any(i => i.target.restorable && i.target.kind == cleanKind.files && i.fileList.Count > 0);
             if (wantHold)
             {
-                session = _holding.Begin();
-                result.HoldingRunId  = session.Run.Id;
-                result.PurgeAfterUtc = session.Run.PurgeAfterUtc;
+                session = _holding.begin();
+                result.holdingRunId  = session.run.id;
+                result.purgeAfterUtc = session.run.purgeAfterUtc;
             }
 
             try
             {
                 foreach (var item in items)
                 {
-                    var t = item.Target;
-                    var r = new TargetCleanResult { Target = t };
-                    result.Targets.Add(r);
-                    int count = t.Kind == CleanKind.Files ? item.files.Count : 1;
+                    var t = item.target;
+                    var r = new targetCleanResult { target = t };
+                    result.targets.Add(r);
+                    int count = t.kind == cleanKind.files ? item.fileList.Count : 1;
 
-                    if (ct.IsCancellationRequested) { result.Cancelled = true; r.SkippedReason = "Cancelled"; done += count; continue; }
-                    progress?.Report(new CleanProgress(t.Name, done, total, bytes));
-                    if (Scanner.BlockReason(t) is string why)
+                    if (ct.IsCancellationRequested) { result.cancelled = true; r.skippedReason = "Cancelled"; done += count; continue; }
+                    progress?.Report(new cleanProgress(t.name, done, total, bytes));
+                    if (scanner.blockReason(t) is string why)
                     {
-                        r.SkippedReason = why;
-                        CleanLog.Write($"{t.Id}: skipped — {why}");
+                        r.skippedReason = why;
+                        cleanLog.write($"{t.id}: skipped — {why}");
                         done += count;
                         continue;
                     }
 
                     try
                     {
-                        switch (t.Kind)
+                        switch (t.kind)
                         {
-                            case CleanKind.Files:
-                                CleanFiles(item, r, t.Restorable ? session : null, ct, () =>
+                            case cleanKind.files:
+                                cleanFiles(item, r, t.restorable ? session : null, ct, () =>
                                 {
                                     done++;
-                                    if (done % 250 == 0) progress?.Report(new CleanProgress(t.Name, done, total, bytes + r.FreedBytes + r.HeldBytes));
+                                    if (done % 250 == 0) progress?.Report(new cleanProgress(t.name, done, total, bytes + r.freedBytes + r.heldBytes));
                                 });
                                 break;
-                            case CleanKind.RecycleBin:     CleanRecycleBin(r); done++; break;
-                            case CleanKind.ComponentStore: CleanComponentStore(r); done++; break;
-                            case CleanKind.WindowsOld:     CleanWindowsOld(t, r); done++; break;
+                            case cleanKind.recycleBin:     cleanRecycleBin(r); done++; break;
+                            case cleanKind.componentStore: cleanComponentStore(r); done++; break;
+                            case cleanKind.windowsOld:     cleanWindowsOld(t, r); done++; break;
                         }
                     }
-                    catch (OperationCanceledException) { result.Cancelled = true; }
+                    catch (OperationCanceledException) { result.cancelled = true; }
                     catch (Exception ex)
                     {
-                        r.Error = ex.Message;
-                        CleanLog.Write("CLEAN " + t.Id, ex);
+                        r.error = ex.Message;
+                        cleanLog.write("CLEAN " + t.id, ex);
                     }
-                    bytes += r.FreedBytes + r.HeldBytes;
-                    CleanLog.Write($"{t.Id}: freed {ByteSize.Format(r.FreedBytes)}, held {ByteSize.Format(r.HeldBytes)}, " +
-                                   $"{r.SkippedInUse} in use, {r.SkippedDenied} denied, {r.SkippedChanged} changed since scan" +
-                                   (r.Error != null ? $", error: {r.Error}" : ""));
+                    bytes += r.freedBytes + r.heldBytes;
+                    cleanLog.write($"{t.id}: freed {byteSize.format(r.freedBytes)}, held {byteSize.format(r.heldBytes)}, " +
+                                   $"{r.skippedInUse} in use, {r.skippedDenied} denied, {r.skippedChanged} changed since scan" +
+                                   (r.error != null ? $", error: {r.error}" : ""));
                 }
             }
             finally
             {
                 if (session != null)
                 {
-                    try { session.Finish(); }
-                    catch (Exception ex) { CleanLog.Write("HOLDING SAVE", ex); }
-                    if (session.Run.Files.Count == 0) { result.HoldingRunId = null; result.PurgeAfterUtc = null; }
+                    try { session.finish(); }
+                    catch (Exception ex) { cleanLog.write("HOLDING SAVE", ex); }
+                    if (session.run.files.Count == 0) { result.holdingRunId = null; result.purgeAfterUtc = null; }
                 }
             }
-            progress?.Report(new CleanProgress("", total, total, bytes));
+            progress?.Report(new cleanProgress("", total, total, bytes));
             return result;
         }
 
         // ── Files ─────────────────────────────────────────────────────────
-        private enum Outcome { Done, Gone, InUse, Denied }
+        private enum outcome { done, gone, inUse, denied }
 
-        private static void CleanFiles(ScanItem item, TargetCleanResult r, HoldingSession session, CancellationToken ct, Action tick)
+        private static void cleanFiles(scanItem item, targetCleanResult r, holdingSession session, CancellationToken ct, Action tick)
         {
-            var t = item.Target;
-            DateTime cutoff = DateTime.UtcNow - t.MinAge;
+            var t = item.target;
+            DateTime cutoff = DateTime.UtcNow - t.minAge;
             var chains  = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-            var stopped = StopServices(t.StopServices);
+            var stopped = stopServices(t.stopServices);
             try
             {
-                foreach (var f in item.files)
+                foreach (var f in item.fileList)
                 {
                     if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
                     tick();
 
-                    if (!SafePath.IsInside(f.Path, f.Root) || !SafePath.IsRealDirectory(f.Root) || !SafePath.ChainIsReal(f.Path, f.Root, chains))
+                    if (!safePath.isInside(f.path, f.root) || !safePath.isRealDirectory(f.root) || !safePath.chainIsReal(f.path, f.root, chains))
                     {
-                        r.SkippedChanged++;
-                        CleanLog.Write($"{t.Id}: path no longer inside {f.Root} without a link, skipped: {f.Path}");
+                        r.skippedChanged++;
+                        cleanLog.write($"{t.id}: path no longer inside {f.root} without a link, skipped: {f.path}");
                         continue;
                     }
-                    var fi = new FileInfo(f.Path);
+                    var fi = new FileInfo(f.path);
                     if (!fi.Exists) continue;   // already gone (the app cleaned up after itself)
-                    if (SafePath.IsReparsePoint(fi) || fi.Length != f.Size || Scanner.Newest(fi) > cutoff) { r.SkippedChanged++; continue; }
+                    if (safePath.isReparsePoint(fi) || fi.Length != f.size || scanner.newest(fi) > cutoff) { r.skippedChanged++; continue; }
 
-                    var outcome = session != null ? Try(() => session.Hold(t, f)) : Try(() => Delete(fi));
+                    var outcome = session != null ? attempt(() => session.hold(t, f)) : attempt(() => delete(fi));
                     switch (outcome)
                     {
-                        case Outcome.Done when session != null: r.FilesHeld++;    r.HeldBytes  += f.Size; break;
-                        case Outcome.Done:                      r.FilesDeleted++; r.FreedBytes += f.Size; break;
-                        case Outcome.InUse:  r.SkippedInUse++;  break;
-                        case Outcome.Denied: r.SkippedDenied++; break;
+                        case outcome.done when session != null: r.filesHeld++;    r.heldBytes  += f.size; break;
+                        case outcome.done:                      r.filesDeleted++; r.freedBytes += f.size; break;
+                        case outcome.inUse:  r.skippedInUse++;  break;
+                        case outcome.denied: r.skippedDenied++; break;
                     }
                 }
-                if (t.FilePattern == null)
-                    foreach (var root in item.files.Select(f => f.Root).Distinct(StringComparer.OrdinalIgnoreCase))
-                        RemoveEmptyFolders(root, cutoff);
+                if (t.filePattern == null)
+                    foreach (var root in item.fileList.Select(f => f.root).Distinct(StringComparer.OrdinalIgnoreCase))
+                        removeEmptyFolders(root, cutoff);
             }
-            finally { StartServices(stopped); }
-            if (r.SkippedInUse + r.SkippedDenied > 0)
-                CleanLog.Write($"{t.Id}: skipped {r.SkippedInUse} file(s) in use and {r.SkippedDenied} denied");
+            finally { startServices(stopped); }
+            if (r.skippedInUse + r.skippedDenied > 0)
+                cleanLog.write($"{t.id}: skipped {r.skippedInUse} file(s) in use and {r.skippedDenied} denied");
         }
 
-        private static Outcome Try(Action act)
+        private static outcome attempt(Action act)
         {
-            try { act(); return Outcome.Done; }
-            catch (FileNotFoundException)      { return Outcome.Gone; }
-            catch (DirectoryNotFoundException) { return Outcome.Gone; }
-            catch (UnauthorizedAccessException) { return Outcome.Denied; }
-            catch (IOException)                { return Outcome.InUse; }   // sharing violation / lock
+            try { act(); return outcome.done; }
+            catch (FileNotFoundException)      { return outcome.gone; }
+            catch (DirectoryNotFoundException) { return outcome.gone; }
+            catch (UnauthorizedAccessException) { return outcome.denied; }
+            catch (IOException)                { return outcome.inUse; }   // sharing violation / lock
         }
 
-        private static void Delete(FileInfo fi)
+        private static void delete(FileInfo fi)
         {
             if ((fi.Attributes & FileAttributes.ReadOnly) != 0) fi.Attributes &= ~FileAttributes.ReadOnly;
             fi.Delete();
@@ -161,9 +161,9 @@ namespace CornSystems.CornClean
         // Empty sub-folders left behind, deepest first. The root itself always stays, links are
         // never entered, and folders created more recently than MinAge stay (an installer may be about
         // to use one).
-        private static void RemoveEmptyFolders(string root, DateTime cutoff)
+        private static void removeEmptyFolders(string root, DateTime cutoff)
         {
-            if (!SafePath.IsRealDirectory(root)) return;
+            if (!safePath.isRealDirectory(root)) return;
             var found = new List<DirectoryInfo>();
             var stack = new Stack<DirectoryInfo>();
             stack.Push(new DirectoryInfo(root));
@@ -175,7 +175,7 @@ namespace CornSystems.CornClean
                 {
                     foreach (var sub in d.EnumerateDirectories("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = 0 }))
                     {
-                        if (SafePath.IsReparsePoint(sub)) continue;
+                        if (safePath.isReparsePoint(sub)) continue;
                         found.Add(sub);
                         stack.Push(sub);
                     }
@@ -188,68 +188,68 @@ namespace CornSystems.CornClean
                 {
                     d.Refresh();
                     // Creation time, not last-write: emptying a folder just bumped its last-write time
-                    if (!d.Exists || SafePath.IsReparsePoint(d) || d.CreationTimeUtc > cutoff) continue;
+                    if (!d.Exists || safePath.isReparsePoint(d) || d.CreationTimeUtc > cutoff) continue;
                     if (!d.EnumerateFileSystemInfos().Any()) d.Delete(false);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed++; }
             }
-            if (failed > 0) CleanLog.Write($"left {failed} folder(s) under {root} that couldn't be read or removed");
+            if (failed > 0) cleanLog.write($"left {failed} folder(s) under {root} that couldn't be read or removed");
         }
 
         // ── Services ──────────────────────────────────────────────────────
         // `net stop` exits 0 only when it stopped a running service, so the list that comes back is
         // exactly what to start again.
-        private static List<string> StopServices(string[] names)
+        private static List<string> stopServices(string[] names)
         {
             var stopped = new List<string>();
             foreach (var n in names)
             {
-                try { if (Interop.Run("net.exe", $"stop {n} /y") == 0) stopped.Add(n); }
-                catch (Exception ex) { CleanLog.Write("SERVICE STOP " + n, ex); }
+                try { if (interop.run("net.exe", $"stop {n} /y") == 0) stopped.Add(n); }
+                catch (Exception ex) { cleanLog.write("SERVICE STOP " + n, ex); }
             }
             return stopped;
         }
 
-        private static void StartServices(List<string> names)
+        private static void startServices(List<string> names)
         {
             foreach (var n in Enumerable.Reverse(names))
             {
-                try { Interop.Run("net.exe", $"start {n}"); }
-                catch (Exception ex) { CleanLog.Write("SERVICE START " + n, ex); }
+                try { interop.run("net.exe", $"start {n}"); }
+                catch (Exception ex) { cleanLog.write("SERVICE START " + n, ex); }
             }
         }
 
         // ── Permanent handlers ────────────────────────────────────────────
-        private static void CleanRecycleBin(TargetCleanResult r)
+        private static void cleanRecycleBin(targetCleanResult r)
         {
-            long before = Interop.RecycleBinSize();
-            r.Error = Interop.EmptyRecycleBin();
-            r.FreedBytes = Math.Max(0, before - Interop.RecycleBinSize());
+            long before = interop.recycleBinSize();
+            r.error = interop.emptyRecycleBin();
+            r.freedBytes = Math.Max(0, before - interop.recycleBinSize());
         }
 
         // Removes superseded components from WinSxS. Deliberately not /ResetBase — that would make
         // every installed update permanent.
-        private static void CleanComponentStore(TargetCleanResult r)
+        private static void cleanComponentStore(targetCleanResult r)
         {
-            r.FreedKnown = false;
-            int code = Interop.Run("Dism.exe", "/Online /Cleanup-Image /StartComponentCleanup", Interop.LongTimeoutMs);
-            if (code == Interop.TimedOut) r.Error = "DISM timed out after 60 minutes";
-            else if (code != 0) r.Error = $"DISM exited with code {code}";
+            r.freedKnown = false;
+            int code = interop.run("Dism.exe", "/Online /Cleanup-Image /StartComponentCleanup", interop.longTimeoutMs);
+            if (code == interop.timedOut) r.error = "DISM timed out after 60 minutes";
+            else if (code is not (0 or interop.rebootRequired)) r.error = $"DISM exited with code {code}";
         }
 
-        private static void CleanWindowsOld(CleanTarget t, TargetCleanResult r)
+        private static void cleanWindowsOld(cleanTarget t, targetCleanResult r)
         {
-            string dir = t.Roots.FirstOrDefault();
+            string dir = t.roots.FirstOrDefault();
             if (dir == null || !Directory.Exists(dir)) return;
-            if (!SafePath.IsRealDirectory(dir)) { r.Error = "Windows.old is a link, not a folder — left alone"; return; }
-            long before = Scanner.DirectorySize(dir);
+            if (!safePath.isRealDirectory(dir)) { r.error = "Windows.old is a link, not a folder — left alone"; return; }
+            long before = scanner.directorySize(dir);
             // Windows.old is owned by TrustedInstaller. rd /s removes junctions inside it without
             // following them, which is what keeps this from reaching outside the folder.
-            Interop.Run("takeown.exe", $"/F \"{dir}\" /R /D Y", Interop.LongTimeoutMs);
-            Interop.Run("icacls.exe", $"\"{dir}\" /grant *S-1-5-32-544:F /T /C /Q", Interop.LongTimeoutMs);   // Administrators, by SID
-            Interop.Run("cmd.exe", $"/c rd /s /q \"{dir}\"", Interop.LongTimeoutMs);
-            r.FreedBytes = Math.Max(0, before - Scanner.DirectorySize(dir));
-            if (Directory.Exists(dir)) r.Error = "Some of Windows.old couldn't be removed (files in use?)";
+            interop.run("takeown.exe", $"/F \"{dir}\" /R /D Y", interop.longTimeoutMs);
+            interop.run("icacls.exe", $"\"{dir}\" /grant *S-1-5-32-544:F /T /C /Q", interop.longTimeoutMs);   // Administrators, by SID
+            interop.run("cmd.exe", $"/c rd /s /q \"{dir}\"", interop.longTimeoutMs);
+            r.freedBytes = Math.Max(0, before - scanner.directorySize(dir));
+            if (Directory.Exists(dir)) r.error = "Some of Windows.old couldn't be removed (files in use?)";
         }
     }
 }

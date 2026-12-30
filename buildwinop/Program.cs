@@ -18,23 +18,25 @@ namespace Win11Optimizer
         {
             Mutex mutex = null;
             bool owned = false;
+            _headless = cliRunner.isCli(args);
             try
             {
+                if (_headless) cliRunner.openConsole(args);   // first, so every message below has somewhere to go
                 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.ThreadException += (s, e) => logCrash(e.Exception);
                 AppDomain.CurrentDomain.UnhandledException += (s, e) => logCrash(e.ExceptionObject as Exception);
 
-                mutex = new Mutex(true, mutexName, out owned);
+                mutex = new Mutex(false, mutexName);
+                owned = tryOwn(mutex);
                 if (!owned)
                 {
-                    // args.Length > 0 almost always means a scripted/CLI invocation — give it a console
-                    // message and a distinct exit code instead of a MessageBox nothing will dismiss.
-                    if (args.Length > 0)
+                    // Scripts get a console message and their own exit code, not a MessageBox nothing will dismiss
+                    if (_headless)
                     {
                         Console.Error.WriteLine("Win11 Optimizer is already running — close it before running from the command line.");
-                        Environment.ExitCode = 1;
+                        Environment.ExitCode = cliRunner.exitCodes.alreadyRunning;
                     }
                     else MessageBox.Show("Win11 Optimizer is already running.", "Win11 Optimizer", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
@@ -46,6 +48,7 @@ namespace Win11Optimizer
                 winVersion.detect();
                 changeLog.load();
                 appliedState.load();
+                appSettings.load();
                 tweakEngine.loadBackups();   // so per-category Undo survives an app restart
 
                 // Headless mode: --apply / --list-tweaks / --help run without the GUI
@@ -71,7 +74,7 @@ namespace Win11Optimizer
                         return;
                     }
                     catch (Exception ex) { sessionLog.write("RELAUNCH AS ADMIN", ex); }   // UAC declined — carry on unelevated
-                    if (!(owned = mutex.WaitOne(0))) return;
+                    if (!(owned = tryOwn(mutex))) return;
                 }
 
                 Application.Run(new mainForm(showAdminWarning: !admin));
@@ -83,6 +86,16 @@ namespace Win11Optimizer
                 if (owned) mutex.ReleaseMutex();
                 mutex?.Dispose();
             }
+        }
+
+        private static bool _headless;   // running from the command line: never open a dialog
+
+        // The mutex can exist without an owner (a copy relaunching itself as admin has just let go of
+        // it), so ask for ownership instead of checking who created it.
+        private static bool tryOwn(Mutex m)
+        {
+            try { return m.WaitOne(0); }
+            catch (AbandonedMutexException) { return true; }   // the last copy crashed; it's ours now
         }
 
         internal static bool isAdmin()
@@ -101,6 +114,12 @@ namespace Win11Optimizer
             {
                 appPaths.ensureDataDir();
                 File.AppendAllText(appPaths.crashLog, $"[{DateTime.Now}]\n{ex}\n\n");
+                if (_headless)
+                {
+                    Environment.ExitCode = cliRunner.exitCodes.someFailed;
+                    Console.Error.WriteLine($"ERROR: {ex?.Message}\nDetails: {appPaths.crashLog}");
+                    return;
+                }
                 MessageBox.Show($"Crash logged to:\n{appPaths.crashLog}\n\n{ex?.Message}",
                     "Win11Optimizer — Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }

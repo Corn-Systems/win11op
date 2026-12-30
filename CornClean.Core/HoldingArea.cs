@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 
 namespace CornSystems.CornClean
@@ -15,76 +14,76 @@ namespace CornSystems.CornClean
     //
     // Moving a file here frees no space until the run is purged, and the UI says so. Put Root on
     // the same drive as what gets cleaned so a move is a rename, not a copy.
-    public sealed class HoldingArea
+    public sealed class holdingArea
     {
-        private const string ManifestName = "manifest.json";
-        private const string FilesDirName = "files";
-        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+        private const string manifestName = "manifest.json";
+        private const string filesDirName = "files";
+        private static readonly JsonSerializerOptions json = new() { WriteIndented = true };
 
-        public string   Root      { get; }
-        public TimeSpan Retention { get; }
+        public string   root      { get; }
+        public TimeSpan retention { get; }
 
-        public HoldingArea(string root, TimeSpan retention)
+        public holdingArea(string root, TimeSpan retention)
         {
-            Root      = SafePath.Normalize(root);
-            Retention = retention;
+            this.root      = safePath.normalize(root);
+            this.retention = retention;
         }
 
-        internal HoldingSession Begin()
+        internal holdingSession begin()
         {
-            Directory.CreateDirectory(Root);
+            Directory.CreateDirectory(root);
             var now = DateTime.UtcNow;
-            var run = new HeldRun
+            var run = new heldRun
             {
-                Id = $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"[..24],
-                CreatedUtc = now, PurgeAfterUtc = now + Retention,
+                id = $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}"[..24],
+                createdUtc = now, purgeAfterUtc = now + retention,
             };
-            run.Directory = Path.Combine(Root, run.Id);
-            Directory.CreateDirectory(Path.Combine(run.Directory, FilesDirName));
-            var s = new HoldingSession(this, run);
-            Save(run);   // a manifest exists from the start, so a crash mid-clean still leaves a restorable run
+            run.directory = Path.Combine(root, run.id);
+            Directory.CreateDirectory(Path.Combine(run.directory, filesDirName));
+            var s = new holdingSession(this, run);
+            save(run);   // a manifest exists from the start, so a crash mid-clean still leaves a restorable run
             return s;
         }
 
         // Every run still held, oldest first. A folder with no readable manifest (a crash before the
         // first save) can't be restored, but is still purged on schedule.
-        public List<HeldRun> Runs()
+        public List<heldRun> heldRuns()
         {
-            var runs = new List<HeldRun>();
-            if (!SafePath.IsRealDirectory(Root)) return runs;
+            var runs = new List<heldRun>();
+            if (!safePath.isRealDirectory(root)) return runs;
             IEnumerable<string> dirs;
-            try { dirs = Directory.GetDirectories(Root); }
-            catch (Exception ex) { CleanLog.Write("HOLDING LIST", ex); return runs; }
-            foreach (var dir in dirs.Where(SafePath.IsRealDirectory))
+            try { dirs = Directory.GetDirectories(root); }
+            catch (Exception ex) { cleanLog.write("HOLDING LIST", ex); return runs; }
+            foreach (var dir in dirs.Where(safePath.isRealDirectory))
             {
-                HeldRun run = null;
+                heldRun run = null;
                 try
                 {
-                    string m = Path.Combine(dir, ManifestName);
-                    if (File.Exists(m)) run = JsonSerializer.Deserialize<HeldRun>(File.ReadAllText(m));
+                    string m = Path.Combine(dir, manifestName);
+                    if (File.Exists(m)) run = JsonSerializer.Deserialize<heldRun>(File.ReadAllText(m));
                 }
-                catch (Exception ex) { CleanLog.Write("HOLDING MANIFEST " + Path.GetFileName(dir), ex); }
+                catch (Exception ex) { cleanLog.write("HOLDING MANIFEST " + Path.GetFileName(dir), ex); }
                 if (run == null)
                 {
                     DateTime created = Directory.GetCreationTimeUtc(dir);
-                    run = new HeldRun { Id = Path.GetFileName(dir), CreatedUtc = created, PurgeAfterUtc = created + Retention, Orphan = true };
+                    run = new heldRun { id = Path.GetFileName(dir), createdUtc = created, purgeAfterUtc = created + retention, orphan = true };
                 }
-                run.Files ??= new List<HeldFile>();
-                run.Directory = dir;
+                run.files ??= new List<heldFile>();
+                run.directory = dir;
                 runs.Add(run);
             }
-            return runs.OrderBy(r => r.CreatedUtc).ToList();
+            return runs.OrderBy(r => r.createdUtc).ToList();
         }
 
-        public HoldingSummary Summary()
+        public holdingSummary summary()
         {
-            var runs = Runs();
-            return new HoldingSummary
+            var runs = heldRuns();
+            return new holdingSummary
             {
-                Runs         = runs.Count,
-                Files        = runs.Sum(r => r.Files.Count),
-                Bytes        = runs.Sum(r => r.Orphan ? Scanner.DirectorySize(r.Directory) : r.Files.Sum(f => f.Size)),
-                NextPurgeUtc = runs.Count > 0 ? runs.Min(r => r.PurgeAfterUtc) : null,
+                runs         = runs.Count,
+                files        = runs.Sum(r => r.files.Count),
+                bytes        = runs.Sum(r => r.orphan ? scanner.directorySize(r.directory) : r.files.Sum(f => f.size)),
+                nextPurgeUtc = runs.Count > 0 ? runs.Min(r => r.purgeAfterUtc) : null,
             };
         }
 
@@ -92,112 +91,112 @@ namespace CornSystems.CornClean
         // path is still inside a root of the target that held it — a tampered manifest can't be used
         // to move files anywhere else. If something already exists at the original path (Windows
         // rebuilt the cache), the held copy is left alone and purged later.
-        public RestoreResult Restore(IEnumerable<CleanTarget> catalog, IProgress<CleanProgress> progress = null, CancellationToken ct = default)
+        public restoreResult restore(IEnumerable<cleanTarget> catalog, IProgress<cleanProgress> progress = null, CancellationToken ct = default)
         {
-            var targets = catalog.ToDictionary(t => t.Id, StringComparer.OrdinalIgnoreCase);
-            var res     = new RestoreResult();
-            var runs    = Runs().Where(r => !r.Orphan).ToList();
-            int total   = runs.Sum(r => r.Files.Count), done = 0;
+            var targets = catalog.ToDictionary(t => t.id, StringComparer.OrdinalIgnoreCase);
+            var res     = new restoreResult();
+            var runs    = heldRuns().Where(r => !r.orphan).ToList();
+            int total   = runs.Sum(r => r.files.Count), done = 0;
             var checkedDirs = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var run in runs)
             {
-                string filesDir = Path.Combine(run.Directory, FilesDirName);
-                var keep = new List<HeldFile>();
-                foreach (var f in run.Files)
+                string filesDir = Path.Combine(run.directory, filesDirName);
+                var keep = new List<heldFile>();
+                foreach (var f in run.files)
                 {
-                    if (++done % 200 == 0) progress?.Report(new CleanProgress("Restoring", done, total, res.Bytes));
+                    if (++done % 200 == 0) progress?.Report(new cleanProgress("Restoring", done, total, res.bytes));
                     if (ct.IsCancellationRequested) { keep.Add(f); continue; }
 
-                    string held = Path.Combine(filesDir, f.Held ?? "");
-                    string root = targets.TryGetValue(f.TargetId ?? "", out var t)
-                        ? t.Roots.FirstOrDefault(r => SafePath.IsInside(f.Original, r)) : null;
-                    if (root == null || !SafePath.IsInside(held, filesDir))
+                    string held = Path.Combine(filesDir, f.held ?? "");
+                    string root = targets.TryGetValue(f.targetId ?? "", out var t)
+                        ? t.roots.FirstOrDefault(r => safePath.isInside(f.original, r)) : null;
+                    if (root == null || !safePath.isInside(held, filesDir))
                     {
-                        res.Refused++;
-                        CleanLog.Write($"RESTORE refused (outside its target's roots): {f.Original}");
+                        res.refused++;
+                        cleanLog.write($"RESTORE refused (outside its target's roots): {f.original}");
                         keep.Add(f);
                         continue;
                     }
-                    if (!File.Exists(held)) { res.Missing++; continue; }
-                    if (File.Exists(f.Original) || Directory.Exists(f.Original)) { res.Conflicts++; keep.Add(f); continue; }
+                    if (!File.Exists(held)) { res.missing++; continue; }
+                    if (File.Exists(f.original) || Directory.Exists(f.original)) { res.conflicts++; keep.Add(f); continue; }
 
                     try
                     {
-                        if (!SafePath.IsRealDirectory(root)) Directory.CreateDirectory(root);
-                        if (!SafePath.IsRealDirectory(root) || !ExistingChainIsReal(f.Original, root, checkedDirs))
+                        if (!safePath.isRealDirectory(root)) Directory.CreateDirectory(root);
+                        if (!safePath.isRealDirectory(root) || !existingChainIsReal(f.original, root, checkedDirs))
                         {
-                            res.Refused++;
-                            CleanLog.Write($"RESTORE refused (a folder on the way is now a link): {f.Original}");
+                            res.refused++;
+                            cleanLog.write($"RESTORE refused (a folder on the way is now a link): {f.original}");
                             keep.Add(f);
                             continue;
                         }
-                        Directory.CreateDirectory(Path.GetDirectoryName(f.Original));
-                        File.Move(held, f.Original);
-                        res.Restored++;
-                        res.Bytes += f.Size;
+                        Directory.CreateDirectory(Path.GetDirectoryName(f.original));
+                        File.Move(held, f.original);
+                        res.restored++;
+                        res.bytes += f.size;
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        res.Failed++;
-                        CleanLog.Write("RESTORE " + f.Original, ex);
+                        res.failed++;
+                        cleanLog.write("RESTORE " + f.original, ex);
                         keep.Add(f);
                     }
                 }
-                run.Files = keep;
-                if (keep.Count == 0) DeleteRun(run); else Save(run);
+                run.files = keep;
+                if (keep.Count == 0) deleteRun(run); else save(run);
             }
-            progress?.Report(new CleanProgress("Restoring", total, total, res.Bytes));
+            progress?.Report(new cleanProgress("Restoring", total, total, res.bytes));
             return res;
         }
 
         // expiredOnly: just the runs past their purge date (call at start-up); otherwise everything.
-        public PurgeResult Purge(bool expiredOnly)
+        public purgeResult purge(bool expiredOnly)
         {
-            var res = new PurgeResult();
-            foreach (var run in Runs().Where(r => !expiredOnly || r.PurgeAfterUtc <= DateTime.UtcNow))
+            var res = new purgeResult();
+            foreach (var run in heldRuns().Where(r => !expiredOnly || r.purgeAfterUtc <= DateTime.UtcNow))
             {
-                long bytes = run.Orphan ? Scanner.DirectorySize(run.Directory) : run.Files.Sum(f => f.Size);
-                if (DeleteRun(run)) { res.Runs++; res.Bytes += bytes; }
-                else res.Failed++;
+                long bytes = run.orphan ? scanner.directorySize(run.directory) : run.files.Sum(f => f.size);
+                if (deleteRun(run)) { res.runs++; res.bytes += bytes; }
+                else res.failed++;
             }
-            if (res.Runs > 0) CleanLog.Write($"Purged {res.Runs} held run(s), {ByteSize.Format(res.Bytes)}");
+            if (res.runs > 0) cleanLog.write($"Purged {res.runs} held run(s), {byteSize.format(res.bytes)}");
             return res;
         }
 
         // ── internals ────────────────────────────────────────────────────
-        internal string FilesDir(HeldRun run) => Path.Combine(run.Directory, FilesDirName);
+        internal string filesDir(heldRun run) => Path.Combine(run.directory, filesDirName);
 
-        internal void Save(HeldRun run)
+        internal void save(heldRun run)
         {
-            string path = Path.Combine(run.Directory, ManifestName), tmp = path + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(run, Json));
+            string path = Path.Combine(run.directory, manifestName), tmp = path + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(run, json));
             File.Move(tmp, path, overwrite: true);   // never a half-written manifest
         }
 
         // Folders between `root` and the original path that exist already must be real folders.
-        private static bool ExistingChainIsReal(string original, string root, Dictionary<string, bool> cache)
+        private static bool existingChainIsReal(string original, string root, Dictionary<string, bool> cache)
         {
-            string dir = Path.GetDirectoryName(SafePath.Normalize(original));
-            while (dir != null && !Directory.Exists(dir) && SafePath.IsInside(dir, root)) dir = Path.GetDirectoryName(dir);
-            return dir != null && SafePath.ChainIsReal(Path.Combine(dir, "x"), root, cache);
+            string dir = Path.GetDirectoryName(safePath.normalize(original));
+            while (dir != null && !Directory.Exists(dir) && safePath.isInside(dir, root)) dir = Path.GetDirectoryName(dir);
+            return dir != null && safePath.chainIsReal(Path.Combine(dir, "x"), root, cache);
         }
 
         // Deletes one run folder without following any link inside it.
-        internal bool DeleteRun(HeldRun run)
+        internal bool deleteRun(heldRun run)
         {
-            if (!SafePath.IsInside(run.Directory, Root) || !SafePath.IsRealDirectory(run.Directory)) return false;
+            if (!safePath.isInside(run.directory, root) || !safePath.isRealDirectory(run.directory)) return false;
             try
             {
-                var dirs = new List<string> { run.Directory };
+                var dirs = new List<string> { run.directory };
                 var stack = new Stack<string>();
-                stack.Push(run.Directory);
+                stack.Push(run.directory);
                 while (stack.Count > 0)
                 {
                     var d = stack.Pop();
                     foreach (var e in new DirectoryInfo(d).EnumerateFileSystemInfos())
                     {
-                        if (SafePath.IsReparsePoint(e))
+                        if (safePath.isReparsePoint(e))
                         {
                             // Remove the link itself, never what it points at
                             if (e is DirectoryInfo) Directory.Delete(e.FullName, false); else File.Delete(e.FullName);
@@ -215,86 +214,9 @@ namespace CornSystems.CornClean
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                CleanLog.Write("HOLDING PURGE " + run.Id, ex);
+                cleanLog.write("HOLDING PURGE " + run.id, ex);
                 return false;
             }
         }
-    }
-
-    // One clean's worth of held files, open while the clean runs.
-    internal sealed class HoldingSession
-    {
-        private const int SaveEvery = 500;
-        private readonly HoldingArea _area;
-        private int _sinceSave;
-
-        public HeldRun Run { get; }
-
-        public HoldingSession(HoldingArea area, HeldRun run) { _area = area; Run = run; }
-
-        // Moves one file in. Throws like File.Move does; the caller sorts in-use from denied.
-        public void Hold(CleanTarget target, ScanFile file)
-        {
-            int rootIndex = Math.Max(0, Array.FindIndex(target.Roots, r => string.Equals(SafePath.Normalize(r), file.Root, StringComparison.OrdinalIgnoreCase)));
-            string rel  = Path.Combine(target.Id, rootIndex.ToString(), Path.GetRelativePath(file.Root, file.Path));
-            string dest = Path.Combine(_area.FilesDir(Run), rel);
-            Directory.CreateDirectory(Path.GetDirectoryName(dest));
-            File.Move(file.Path, dest);
-            Run.Files.Add(new HeldFile { TargetId = target.Id, Original = file.Path, Held = rel, Size = file.Size });
-            if (++_sinceSave >= SaveEvery) { _area.Save(Run); _sinceSave = 0; }
-        }
-
-        // Writes the final manifest, or drops the run if nothing ended up in it.
-        public void Finish()
-        {
-            if (Run.Files.Count == 0) _area.DeleteRun(Run);
-            else _area.Save(Run);
-        }
-    }
-
-    public sealed class HeldRun
-    {
-        public string   Id            { get; set; }
-        public DateTime CreatedUtc    { get; set; }
-        public DateTime PurgeAfterUtc { get; set; }
-        public List<HeldFile> Files   { get; set; } = new();
-
-        [JsonIgnore] public long   Bytes     => Files.Sum(f => f.Size);
-        [JsonIgnore] public bool   Orphan    { get; internal set; }
-        [JsonIgnore] internal string Directory { get; set; }
-    }
-
-    public sealed class HeldFile
-    {
-        public string TargetId { get; set; }
-        public string Original { get; set; }
-        public string Held     { get; set; }   // relative to the run's files\ folder
-        public long   Size     { get; set; }
-    }
-
-    public sealed class HoldingSummary
-    {
-        public int       Runs         { get; init; }
-        public int       Files        { get; init; }
-        public long      Bytes        { get; init; }
-        public DateTime? NextPurgeUtc { get; init; }
-        public bool      IsEmpty => Runs == 0;
-    }
-
-    public sealed class RestoreResult
-    {
-        public int  Restored  { get; internal set; }
-        public long Bytes     { get; internal set; }
-        public int  Conflicts { get; internal set; }   // a newer copy is already there; the held one stays until purge
-        public int  Missing   { get; internal set; }
-        public int  Refused   { get; internal set; }
-        public int  Failed    { get; internal set; }
-    }
-
-    public sealed class PurgeResult
-    {
-        public int  Runs   { get; internal set; }
-        public long Bytes  { get; internal set; }
-        public int  Failed { get; internal set; }
     }
 }

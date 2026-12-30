@@ -42,8 +42,8 @@ this repo, which is also what their open-source program requires.
    - Variable `SIGNPATH_POLICY_SLUG` = the signing policy slug (`release-signing`)
 4. Push a tag to release:
    ```
-   git tag v1.6.0
-   git push origin v1.6.0
+   git tag v1.7.0
+   git push origin v1.7.0
    ```
    The workflow signs `Win11Optimizer.exe`, builds the installer around the signed exe, signs
    `Win11Optimizer-Setup.exe`, checks both signatures, writes `SHA256SUMS.txt`, and opens a

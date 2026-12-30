@@ -8,12 +8,14 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- One-word camelCase type names (cleaner, scanner…) are deliberate, as in win11op -->
+    <NoWarn>$(NoWarn);CS8981</NoWarn>
     <AssemblyName>CornClean.Core</AssemblyName>
     <RootNamespace>CornSystems.CornClean</RootNamespace>
     <Company>Corn Systems</Company>
     <Product>CornClean</Product>
     <Copyright>Copyright © 2026 Connor J.</Copyright>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Optimize>true</Optimize>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>

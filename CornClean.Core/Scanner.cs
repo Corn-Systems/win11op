@@ -8,117 +8,117 @@ using System.Threading.Tasks;
 namespace CornSystems.CornClean
 {
     // Measures what each target would free. Read-only: it never deletes, moves or changes a file.
-    public static class Scanner
+    public static class scanner
     {
-        private static readonly EnumerationOptions OneLevel = new()
+        private static readonly EnumerationOptions oneLevel = new()
         {
             RecurseSubdirectories = false, IgnoreInaccessible = true, AttributesToSkip = 0, ReturnSpecialDirectories = false,
         };
-        private static readonly EnumerationOptions Pattern = new()
+        private static readonly EnumerationOptions pattern = new()
         {
             RecurseSubdirectories = false, IgnoreInaccessible = true, AttributesToSkip = 0, MatchType = MatchType.Win32,
         };
 
         // excludeDirs: folders never to scan into, even when they sit under a root — the host app's
         // own folder and the holding area (a portable copy run from %TEMP% must not clean itself).
-        public static Task<ScanResult> ScanAsync(IEnumerable<CleanTarget> targets, IProgress<ScanProgress> progress = null,
+        public static Task<scanResult> scanAsync(IEnumerable<cleanTarget> targets, IProgress<scanProgress> progress = null,
                                                  CancellationToken ct = default, IEnumerable<string> excludeDirs = null) =>
-            Task.Run(() => Scan(targets, progress, ct, excludeDirs), ct);
+            Task.Run(() => scan(targets, progress, ct, excludeDirs), ct);
 
-        public static ScanResult Scan(IEnumerable<CleanTarget> targets, IProgress<ScanProgress> progress = null,
+        public static scanResult scan(IEnumerable<cleanTarget> targets, IProgress<scanProgress> progress = null,
                                       CancellationToken ct = default, IEnumerable<string> excludeDirs = null)
         {
             var list    = targets.ToList();
             var exclude = (excludeDirs ?? []).Where(d => !string.IsNullOrWhiteSpace(d)).ToList();
-            var items   = new List<ScanItem>();
+            var items   = new List<scanItem>();
             for (int i = 0; i < list.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
                 var t    = list[i];
-                var item = new ScanItem { Target = t, BlockedReason = BlockReason(t) };
-                progress?.Report(new ScanProgress(t.Name, i, list.Count, 0, 0));
+                var item = new scanItem { target = t, blockedReason = blockReason(t) };
+                progress?.Report(new scanProgress(t.name, i, list.Count, 0, 0));
                 try
                 {
-                    switch (t.Kind)
+                    switch (t.kind)
                     {
-                        case CleanKind.RecycleBin:     item.Bytes = Interop.RecycleBinSize(); break;
-                        case CleanKind.ComponentStore: item.SizeKnown = false; break;
-                        case CleanKind.WindowsOld:     item.Bytes = t.Roots.Sum(DirectorySize); break;
-                        default:                       ScanFiles(item, exclude, p => progress?.Report(p with { TargetIndex = i, TargetCount = list.Count }), ct); break;
+                        case cleanKind.recycleBin:     item.bytes = interop.recycleBinSize(); break;
+                        case cleanKind.componentStore: item.sizeKnown = false; break;
+                        case cleanKind.windowsOld:     item.bytes = t.roots.Sum(directorySize); break;
+                        default:                       scanFiles(item, exclude, p => progress?.Report(p with { targetIndex = i, targetCount = list.Count }), ct); break;
                     }
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { CleanLog.Write("SCAN " + t.Id, ex); }
+                catch (Exception ex) { cleanLog.write("SCAN " + t.id, ex); }
                 items.Add(item);
             }
-            progress?.Report(new ScanProgress("", list.Count, list.Count, 0, 0));
-            return new ScanResult { Items = items };
+            progress?.Report(new scanProgress("", list.Count, list.Count, 0, 0));
+            return new scanResult { items = items };
         }
 
         // Why a target can't run right now, or null. Checked at scan time for the UI, and again
         // right before cleaning in case the user closed (or opened) the app in between.
-        public static string BlockReason(CleanTarget t)
+        public static string blockReason(cleanTarget t)
         {
-            if (t.NeedsAdmin && !Interop.IsAdmin) return "Needs Administrator";
-            if (t.BlockingProcesses.Length > 0 && Interop.RunningProcess(t.BlockingProcesses) is string p)
-                return $"Close {t.BlockingAppName ?? p} first";
+            if (t.needsAdmin && !interop.isAdmin) return "Needs Administrator";
+            if (t.blockingProcesses.Length > 0 && interop.runningProcess(t.blockingProcesses) is string p)
+                return $"Close {t.blockingAppName ?? p} first";
             return null;
         }
 
         // Folder size without following junctions or symlinks. Missing folder: 0.
-        public static long DirectorySize(string dir)
+        public static long directorySize(string dir)
         {
             long total = 0;
-            Walk(dir, null, f => total += f.Length, () => { }, null, CancellationToken.None);
+            walk(dir, null, f => total += f.Length, () => { }, null, CancellationToken.None);
             return total;
         }
 
-        private static void ScanFiles(ScanItem item, List<string> exclude, Action<ScanProgress> report, CancellationToken ct)
+        private static void scanFiles(scanItem item, List<string> exclude, Action<scanProgress> report, CancellationToken ct)
         {
-            var t = item.Target;
-            DateTime cutoff = DateTime.UtcNow - t.MinAge;
+            var t = item.target;
+            DateTime cutoff = DateTime.UtcNow - t.minAge;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // Temp and Windows\Temp can be the same folder
-            foreach (string raw in t.Roots)
+            foreach (string raw in t.roots)
             {
                 string root;
-                try { root = SafePath.Normalize(raw); }
-                catch (Exception ex) { CleanLog.Write("SCAN ROOT", ex); continue; }
+                try { root = safePath.normalize(raw); }
+                catch (Exception ex) { cleanLog.write("SCAN ROOT", ex); continue; }
                 if (!seen.Add(root)) continue;
-                if (Directory.Exists(root) && !SafePath.IsRealDirectory(root))
+                if (Directory.Exists(root) && !safePath.isRealDirectory(root))
                 {
                     // The root itself is a junction (someone moved TEMP to another drive with a link).
                     // Following it is exactly the bug this cleaner refuses to have, so skip it.
-                    item.SkippedLinks++;
-                    CleanLog.Write($"SCAN {t.Id}: root is a link, skipped: {root}");
+                    item.skippedLinks++;
+                    cleanLog.write($"SCAN {t.id}: root is a link, skipped: {root}");
                     continue;
                 }
-                Walk(root, t.FilePattern, f =>
+                walk(root, t.filePattern, f =>
                 {
-                    if (Newest(f) > cutoff) { item.SkippedRecent++; return; }
-                    item.files.Add(new ScanFile(f.FullName, f.Length, root));
-                    item.Bytes += f.Length;
-                    if (item.files.Count % 2000 == 0) report(new ScanProgress(t.Name, 0, 0, item.files.Count, item.Bytes));
-                }, () => item.SkippedLinks++, exclude, ct);
+                    if (newest(f) > cutoff) { item.skippedRecent++; return; }
+                    item.fileList.Add(new scanFile(f.FullName, f.Length, root));
+                    item.bytes += f.Length;
+                    if (item.fileList.Count % 2000 == 0) report(new scanProgress(t.name, 0, 0, item.fileList.Count, item.bytes));
+                }, () => item.skippedLinks++, exclude, ct);
             }
         }
 
-        internal static DateTime Newest(FileSystemInfo f) =>
+        internal static DateTime newest(FileSystemInfo f) =>
             f.LastWriteTimeUtc > f.CreationTimeUtc ? f.LastWriteTimeUtc : f.CreationTimeUtc;
 
         // Depth-first walk that never descends into, or reports, a reparse point. With a pattern it
         // only looks at the root's own files.
-        internal static void Walk(string root, string pattern, Action<FileInfo> onFile, Action onLink,
+        internal static void walk(string root, string pattern, Action<FileInfo> onFile, Action onLink,
                                   List<string> exclude, CancellationToken ct)
         {
-            if (!SafePath.IsRealDirectory(root)) return;
+            if (!safePath.isRealDirectory(root)) return;
             if (pattern != null)
             {
                 try
                 {
-                    foreach (var f in new DirectoryInfo(root).EnumerateFiles(pattern, Pattern))
-                        if (SafePath.IsReparsePoint(f)) onLink(); else onFile(f);
+                    foreach (var f in new DirectoryInfo(root).EnumerateFiles(pattern, scanner.pattern))
+                        if (safePath.isReparsePoint(f)) onLink(); else onFile(f);
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { CleanLog.Write("WALK " + root, ex); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { cleanLog.write("WALK " + root, ex); }
                 return;
             }
 
@@ -130,19 +130,19 @@ namespace CornSystems.CornClean
                 var dir = stack.Pop();
                 try
                 {
-                    foreach (var e in dir.EnumerateFileSystemInfos("*", OneLevel))
+                    foreach (var e in dir.EnumerateFileSystemInfos("*", oneLevel))
                     {
-                        if (SafePath.IsReparsePoint(e)) { onLink(); continue; }
+                        if (safePath.isReparsePoint(e)) { onLink(); continue; }
                         if (e is DirectoryInfo d)
                         {
-                            if (exclude != null && exclude.Count > 0 && SafePath.IsInsideAny(d.FullName, exclude)) continue;
+                            if (exclude != null && exclude.Count > 0 && safePath.isInsideAny(d.FullName, exclude)) continue;
                             stack.Push(d);
                         }
                         else if (e is FileInfo f) onFile(f);
                     }
                 }
                 // A folder vanishing or locking mid-walk costs that folder, not the whole scan
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { CleanLog.Write("WALK " + dir.FullName, ex); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { cleanLog.write("WALK " + dir.FullName, ex); }
             }
         }
     }

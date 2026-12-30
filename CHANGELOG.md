@@ -5,7 +5,42 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [Unreleased]
+## [1.7.0] - 2026-12-30
+
+### ✨ Added
+- **⚙ Settings**, top right. Holds the two online options, a **Check Now** button for updates and the privacy policy. Choices are saved in `Data\settings.json`.
+- **Start-up questions.** The first launch shows the privacy policy (a placeholder for now) and asks two things: whether the app may check online for updates, and whether to use Discord Rich Presence. Both are off until you turn them on.
+- **Discord Rich Presence** (optional). Shows Win11 Optimizer, its version and how long it's been open. It talks only to the Discord app on your PC and never sends your tweaks or PC details. It stays inactive until the app has a Discord application ID.
+- **CLI:** exit code `5` when Win11 Optimizer is already running.
+
+### 🔄 Changed
+- **New colours**, matching the website and the other Corn Systems apps, with themed scrollbars instead of the grey Windows ones.
+- Under the hood: the code is split into `Core/` and `UI/` with one class per file, and each registry tweak is defined once in `Core/RegistryTweaks.cs` for both applying and detecting it.
+- **The update check now needs your permission.** It used to contact GitHub at every launch without asking.
+
+### 🐛 Fixed
+- 1.6.1 was built with version number 1.6.0, so it kept reporting an update that was already installed.
+- **A failed Undo step threw away the original value.** If a power setting, DNS server, firewall rule or adapter setting couldn't be put back, its backup was deleted anyway. It's now kept so you can try again, and the tweak stays marked as applied.
+- **Undoing Disable SMBv1** did nothing and reported success. It now turns back on what was on before.
+- Backup and settings files are written in one step, so a crash or power cut can't leave a half-written `tweaks_backup.json`. A file that can't be read is kept as `.corrupt` instead of being overwritten.
+- Files held by CornClean were only purged after 7 days if you opened the Clean tab. It's now checked at every launch.
+- Driver removal and DISM reported a failure when they had worked and only needed a restart (code 3010).
+- Driver dates were read in the PC's own date format, which could swap day and month or lose the version and size.
+- **Clear Selection** skipped tweaks hidden by a search, and did nothing while a tab like Startup was open.
+- Rows in the Startup, Services, Driver Cleanup and Clean tabs got wider down the list, and those tabs and History sat flush against the sidebar.
+- The sidebar showed a horizontal scrollbar and clipped its count badges whenever it needed to scroll.
+- Narrow windows: the last presets (Dev Machine, Nuclear) were cut off, tabs kept a horizontal scrollbar, and Import Profile covered the restore point checkbox. The preset row now wraps, and the minimum window width is a little larger.
+- Closing the app during a clean, restore, purge or driver removal now warns first, like it does during a run.
+- **Restart Explorer** closed Explorer for every signed-in user, not just you.
+- Command line: a crash opened a dialog that blocked scripts and still returned `0`, and the "already running" message was never shown.
+- Relaunching as Administrator could say the app was already running.
+- Opening a report window on a second monitor with different scaling could make tiles the wrong size afterwards.
+- Reduce TCP TIME_WAIT Delay is now detected when it's already set.
+- Installer: launching the app from the last page could fail with error 740, and Setup now asks you to close a running copy.
+
+---
+
+## [1.6.1] - 2026-12-16
 
 ### ✨ Added
 - **🧹 Clean tab (CornClean).** CornClean, the Corn Systems disk cleaner, is now built into the app and replaces Disk Cleanup. Its engine is a separate class library (`CornClean.Core`) in the same solution, compiled into the same single-file exe.

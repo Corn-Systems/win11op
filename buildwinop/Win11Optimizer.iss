@@ -50,6 +50,8 @@ WizardStyle=modern
 ; The Setup.exe itself needs admin to write to Program Files / register the uninstaller.
 ; The app's own App.manifest separately requests admin on every launch.
 PrivilegesRequired=admin
+; The app's single-instance mutex: Setup asks you to close a running copy instead of replacing it mid-run
+AppMutex=Global\CornSystems.Win11Optimizer.SingleInstance
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 #ifdef SIGN
@@ -72,7 +74,9 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+; runascurrentuser: postinstall normally starts the app un-elevated, and Windows refuses that for an
+; exe whose manifest requires admin (CreateProcess error 740)
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [Code]
 // Uninstalling leaves the user's tweaks alone (they're Windows settings, and undoing them on

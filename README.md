@@ -2,7 +2,7 @@
 
 An open-source Windows 11 optimizer written in C# and WinForms. Run it as Administrator on a fresh install (or an old one), pick the tweaks you want, and undo any of them later.
 
-**Version:** `1.6.0`  
+**Version:** `1.7.0`  
 **Platform:** Windows 11 (64-bit). Windows 10 still runs it, with the Windows 11-only tweaks greyed out  
 **Runtime:** Self-contained, so you don't need .NET installed  
 **License:** MIT
@@ -54,6 +54,7 @@ Output goes to the console and to `cli_run.log`. Run it from an elevated prompt.
 | `1` | Some tweaks failed |
 | `2` | Bad arguments or input |
 | `4` | `--require-restore-point` was given and no restore point could be made |
+| `5` | Win11 Optimizer is already running |
 | `3010` | Everything worked, and a reboot is needed to finish (the standard "reboot required" code) |
 
 ### Preview Changes
@@ -66,7 +67,14 @@ Feature updates and Settings resets sometimes put Windows defaults back. At ever
 If the restore point can't be made, the run stops and asks what to do. Usually that's because System Protection is off for C:, which is common on new installs. You can turn it on and try again, carry on without one, or cancel. Windows only makes one restore point every 24 hours, so if there's already a recent one it's used and the log says how old it is.
 
 ### Update notifications
-At launch the app quietly checks GitHub Releases. If there's a newer version, a gold badge in the top bar links to it. It never downloads anything on its own and doesn't nag.
+The app asks before it goes online. If you allow it, it checks GitHub Releases at launch, and a gold badge in the top bar links to a newer version. **⚙ Settings → Check Now** checks once whenever you want. It never downloads anything on its own and doesn't nag.
+
+### Settings and privacy
+The first launch shows the privacy policy and asks two questions: check online for updates, and use Discord Rich Presence. Both are off until you turn them on, and you can change them later in **⚙ Settings**, top right.
+
+Discord Rich Presence shows Win11 Optimizer, its version and how long it's been open on your Discord profile. The app only talks to the Discord app on your PC, and never sends your tweaks or PC details.
+
+> The privacy policy is a placeholder (`buildwinop/Core/PrivacyPolicy.cs`), and Discord Rich Presence stays inactive until a Discord application ID is set in `buildwinop/Core/DiscordPresence.cs`.
 
 ### Reboot tracking
 Each tweak knows what it needs to take effect: nothing, an Explorer restart, signing out or a full reboot. After a run (or an Undo), an amber badge in the bottom bar shows what's waiting on what (click it for the list). You're only asked for the strongest one that's needed, because a reboot also signs you out and signing out also restarts Explorer. Per-user settings like visual effects, menu delay, mouse acceleration and shutdown timeouts take effect when you sign in again. Shell tweaks just need the **⟳ Restart Explorer** button.
@@ -201,7 +209,7 @@ Presets select a set of tweaks for you in one click:
 | Skip the Settings Home Page | Settings opens on System. Any pages you already hide through policy stay hidden |
 | Clean Up the Right-Click Menu | Removes Ask Copilot, Edit with Clipchamp, Edit with Paint and Edit with Notepad |
 | Hide Gallery in File Explorer | Removes Gallery from the left-hand pane |
-| Faster Folder Browsing | Explorer stops scanning a folder's files to pick a Pictures or Music layout, so big folders open faster |
+| Faster Folder Browsing (No Folder-Type Sniffing) | Explorer stops scanning a folder's files to pick a Pictures or Music layout, so big folders open faster |
 
 ### Gaming
 | Tweak | What it does |
@@ -260,7 +268,7 @@ Lower-level tweaks for people who know what they're changing. All off by default
 | Ensure SSD TRIM Enabled | Sets `disabledeletenotify = 0` so SSD write speed stays consistent |
 | Disable CPU Core Parking | Keeps every core awake (`CPMINCORES = 100`) to avoid stutter from cores waking up |
 | Enable MSI Mode (GPU) | Switches each GPU to Message Signaled Interrupts, which lowers DPC latency |
-| IRQ Affinity: Spread GPU Interrupts | Spreads MSI-X GPU interrupts across all processors |
+| IRQ Affinity — Spread GPU Interrupts | Spreads MSI-X GPU interrupts across all processors |
 | TSC Sync Policy: Legacy | Can reduce scheduling jitter on multi-core systems |
 | Enable x2APIC Mode | Better interrupt delivery on CPUs with lots of cores (HEDT, Ryzen) |
 | Unhide Processor Boost Mode | Shows the hidden "Processor performance boost mode" option in Advanced Power Settings. It doesn't change the mode; it just lets you pick one |
@@ -346,12 +354,14 @@ dotnet publish Win11Optimizer.csproj -c Release -o publish
 
 The solution has two projects: `buildwinop` (the app) and `CornClean.Core` (CornClean's cleaning engine, a class library with no UI). The app references the engine with a `ProjectReference`, so it still publishes as one exe.
 
+Inside `buildwinop`, logic is in `Core/` and windows and controls are in `UI/`, one class per file. To add a registry tweak, add its values to `Core/RegistryTweaks.cs` and its tile to `Core/TweakCatalog.cs`; applying, detecting, preview and undo all read that table. `Theme.cs`, `Dpi.cs`, `DarkTitleBar.cs` and `CornScrollBar.cs` are shared with the other Corn Systems apps, so copy any change to every repo.
+
 The installer puts the app in Program Files, adds Start menu (and optionally desktop) shortcuts and registers an uninstaller. The app still asks for Administrator every time it starts (set in `App.manifest`), same as the portable exe.
 
 When you uninstall, you're asked whether to keep the Undo backups and history (`Data\`). Keeping them is the default, so a copy you install later can still undo your tweaks.
 
 ### Releases from GitHub Actions
-`.github/workflows/build.yml` builds every push and pull request. Pushing a tag like `v1.6.0` also creates a **draft** release with the portable exe, the installer and `SHA256SUMS.txt`. Once SignPath is set up (free for open source, see [docs/SIGNING.md](docs/SIGNING.md)), the workflow signs both exes before the release is drafted.
+`.github/workflows/build.yml` builds every push and pull request. Pushing a tag like `v1.7.0` also creates a **draft** release with the portable exe, the installer and `SHA256SUMS.txt`. Once SignPath is set up (free for open source, see [docs/SIGNING.md](docs/SIGNING.md)), the workflow signs both exes before the release is drafted.
 
 ---
 
@@ -361,6 +371,7 @@ When you uninstall, you're asked whether to keep the Undo backups and history (`
 - App removal can't be undone. Reinstall from the Microsoft Store if you need an app back.
 - Registry values are backed up to `Data\tweaks_backup.json` before they're changed and loaded again at startup, so Undo works after a restart.
 - Applied tweaks are tracked one by one in `Data\applied_tweaks.json`.
+- Your choices in **⚙ Settings** are saved in `Data\settings.json`.
 - Startup types changed in the Services tab are saved in `Data\services_backup.json` so they can be restored exactly.
 - Component Store cleanup runs DISM and can take several minutes. It doesn't use `/ResetBase`, so you can still uninstall updates afterwards.
 - Browser cleanup only clears caches. Cookies, passwords and history are never deleted. A browser's cache is skipped while that browser is running.
