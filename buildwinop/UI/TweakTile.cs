@@ -59,10 +59,12 @@ namespace Win11Optimizer
             ["Laptop"]         = theme.textDim,
         };
 
+        public const int minWidth = 270;   // logical pixels; the grid widens tiles from here to fill the row
+
         public tweakTile(tweakEntry entry)
         {
             this.entry     = entry;
-            Size      = new Size(Dpi.S(270), Dpi.S(156));
+            Size      = new Size(Dpi.S(minWidth), Dpi.S(156));
             BackColor = theme.card;
             Margin    = new Padding(Dpi.S(5));
             Cursor    = Cursors.Hand;
@@ -145,6 +147,11 @@ namespace Win11Optimizer
             });
 
             (_nameLabel, _descLabel) = ((Label)Controls[1], (Label)Controls[2]);
+            SizeChanged += (s, e) =>
+            {
+                _nameLabel.Width = Width - _nameLabel.Left - Dpi.S(24);   // clear of the check mark
+                _descLabel.Width = Width - _descLabel.Left * 2;
+            };
 
             void toggle(object s, EventArgs e) { if (unavailableReason == null) isChecked = !_checked; }
             Click += toggle;

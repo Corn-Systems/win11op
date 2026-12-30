@@ -16,6 +16,7 @@ namespace Win11Optimizer
             // than the sidebar at minimum window height — without it the bottom entries clip off-screen.
             _sidebar     = new Panel { BackColor = theme.surface, AutoScroll = true };
             _sidebarHost = new CornScrollHost(_sidebar) { Width = Dpi.S(226), Dock = DockStyle.Left };
+            _sidebarHost.SizeChanged += (s, e) => settleScroll(_sidebarHost);
             _sidebar.Paint += (s, e) =>
             {
                 using var p = new Pen(theme.border);

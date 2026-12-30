@@ -7,7 +7,7 @@ namespace Win11Optimizer
     {
         public const int version = 2;
 
-        public const string effectiveDate = "30 December 2026";
+        public const string effectiveDate = "12/30/2026";
 
         public const string text =
             "# Corn Systems privacy policy\n" +

@@ -28,6 +28,11 @@ namespace Win11Optimizer
             _histPanel = new Panel { AutoScroll = true, BackColor = theme.bg, Padding = new Padding(Dpi.S(20)) };
             _gridHost  = new CornScrollHost(_tileGrid)  { Dock = DockStyle.Fill };
             _histHost  = new CornScrollHost(_histPanel) { Dock = DockStyle.Fill, Visible = false };
+            _gridHost.SizeChanged += (s, e) =>
+            {
+                fitTiles();
+                settleScroll(_gridHost);
+            };
             _histHost.SizeChanged += (s, e) =>
             {
                 foreach (var row in _histPanel.Controls.OfType<Panel>()) row.Width = _histHost.Width - _histPanel.Padding.Horizontal;
@@ -240,7 +245,9 @@ namespace Win11Optimizer
 
             foreach (var group in tweakCatalog.forCategory(filter).GroupBy(t => t.category).OrderBy(g => tweakCatalog.orderOf(g.Key)))
             {
-                _tileGrid.Controls.Add(new sectionHeader(group.Key, emoji(group.Key)));
+                var header = new sectionHeader(group.Key, emoji(group.Key));
+                _tileGrid.Controls.Add(header);
+                _tileGrid.SetFlowBreak(header, true);   // tiles always start below it, even while the window is being resized
                 foreach (var entry in group)
                 {
                     // Restore whatever the user last set this tweak to; only fall back
@@ -267,9 +274,34 @@ namespace Win11Optimizer
                 }
             }
 
+            fitTiles();
             _tileGrid.ResumeLayout(true);
             applyHardwareState();   // also refreshes the counter; the slow probes re-run it once they finish
             _ = runDetectionScanAsync();
+        }
+
+        // As many columns as fit, with the tiles widened to share what's left, so a row always ends level
+        // with the line under its section header. Uses the host's width, which the scrollbar can't change.
+        private void fitTiles()
+        {
+            int gap     = Dpi.S(5) * 2;   // each tile's left + right margin
+            int room    = _gridHost.Width - _tileGrid.Padding.Horizontal - Dpi.S(11);   // 11: overlay scrollbar, as in sectionHeader
+            int columns = Math.Max(1, room / (Dpi.S(tweakTile.minWidth) + gap));
+            int width   = Math.Max(Dpi.S(tweakTile.minWidth), room / columns - gap);
+            if (_tiles.All(t => t.Width == width)) return;
+
+            _tileGrid.SuspendLayout();
+            foreach (var t in _tiles) t.Width = width;
+            _tileGrid.ResumeLayout(true);
+        }
+
+        // After shrinking a window, the content is first laid out for its old, wider area, which left tiles in the
+        // wrong place and native scrollbars showing. A second layout at the new size clears both.
+        private static void settleScroll(CornScrollHost host)
+        {
+            host.Content.PerformLayout();
+            host.LayoutContent();
+            host.Content.PerformLayout();
         }
 
         private void setAllInView(bool check)
