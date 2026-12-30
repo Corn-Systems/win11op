@@ -21,7 +21,7 @@ namespace Win11Optimizer
         // The Application ID from https://discord.com/developers/applications. It's public, not a
         // secret, and the application's name is what Discord shows after "Playing". While this is
         // empty the setting is saved but nothing is sent.
-        public static readonly string clientId = "";
+        public static readonly string clientId = "1587945266051285205";
 
         public static presenceState state { get; private set; } = presenceState.off;
         public static event Action stateChanged;   // raised on a background thread

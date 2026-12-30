@@ -23,26 +23,26 @@ namespace Win11Optimizer
             _progOuter = new Panel { BackColor = theme.border, Location = new Point(Dpi.S(16), Dpi.S(12)), Size = new Size(Dpi.S(500), Dpi.S(6)) };
             _progOuter.Controls.Add(_progInner);
 
-            _statusLabel   = uiHelpers.lbl("Ready",              null, theme.textDim, 16, 24);
-            _selCountLabel = uiHelpers.lbl("No tweaks selected", null, theme.textDim, 16, 46);
+            _statusLabel   = uiHelpers.lbl("Ready",              null, theme.textDim, 16, 22);
+            _selCountLabel = uiHelpers.lbl("No tweaks selected", null, theme.textDim, 16, 43);
 
             _restoreChk = new CheckBox
             {
                 Text = "🛡 Create Restore Point before running", ForeColor = theme.textDim, BackColor = Color.Transparent,
-                Checked = true, AutoSize = true, Location = new Point(Dpi.S(16), Dpi.S(92)), FlatStyle = FlatStyle.Flat
+                Checked = true, AutoSize = true, Location = new Point(Dpi.S(16), Dpi.S(94)), FlatStyle = FlatStyle.Flat
             };
             _restoreChk.FlatAppearance.BorderColor        = theme.border;
             _restoreChk.FlatAppearance.CheckedBackColor   = theme.accent;
             _restoreChk.FlatAppearance.MouseOverBackColor = theme.surface;
 
-            _undoBtn = new flatButton("↩ Undo Selected", theme.surface2) { Size = new Size(Dpi.S(150), Dpi.S(36)), Enabled = false };
+            _undoBtn = new flatButton("↩ Undo Selected", theme.surface2) { Enabled = false }.fit(36);
             _undoBtn.Click += onUndoClicked;
 
             // Dry run: lists every registry value, command and power setting the selection would change
-            _previewBtn = new flatButton("👁 Preview Changes", theme.surface2) { Size = new Size(Dpi.S(150), Dpi.S(26)), ForeColor = theme.textSec, Enabled = false };
+            _previewBtn = new flatButton("👁 Preview Changes", theme.surface2) { ForeColor = theme.textDim, Enabled = false }.fit(28);
             _previewBtn.Click += onPreviewClicked;
 
-            var clearBtn = new flatButton("Clear Selection", theme.surface2) { Size = new Size(Dpi.S(130), Dpi.S(36)) };
+            var clearBtn = new flatButton("Clear Selection", theme.surface2).fit(36);
             // Every tile in the grid, not just the visible ones: Run also applies tiles a search is hiding,
             // and with a tab open none are visible, so this button did nothing there
             clearBtn.Click += (s, e) =>
@@ -51,15 +51,15 @@ namespace Win11Optimizer
                 updateSelCount();
             };
 
-            _runBtn = new flatButton(runText, theme.accent) { Size = new Size(Dpi.S(165), Dpi.S(36)), Font = theme.mono(8.5f, true) };
+            _runBtn = new flatButton(runText, theme.accent) { Font = theme.mono(10f, true) }.fit(36);
             _runBtn.Click += onRunClicked;
 
-            var logToggle = new flatButton("📋 Log", theme.surface2) { Size = new Size(Dpi.S(70), Dpi.S(26)) };
+            var logToggle = new flatButton("📋 Log", theme.surface2).fit(28);
             logToggle.Click += (s, e) => { _logPanel.Visible = !_logPanel.Visible; layoutAll(); };
 
             // Shell/UI tweaks (visual effects, menu delay, taskbar icons) only need Explorer
             // restarted — this makes those feel instant instead of waiting on a full reboot.
-            var explorerBtn = new flatButton("⟳ Restart Explorer", theme.surface2) { Size = new Size(Dpi.S(140), Dpi.S(26)), ForeColor = theme.textSec };
+            var explorerBtn = new flatButton("⟳ Restart Explorer", theme.surface2) { ForeColor = theme.textDim }.fit(28);
             explorerBtn.Click += (s, e) =>
             {
                 if (MessageBox.Show(
@@ -70,14 +70,14 @@ namespace Win11Optimizer
             };
 
             // Drops the "God Mode" (All Tasks) folder on the desktop — every Control Panel setting in one list
-            var godModeBtn = new flatButton("🛠 God Mode", theme.surface2) { Size = new Size(Dpi.S(110), Dpi.S(26)), ForeColor = theme.textSec };
+            var godModeBtn = new flatButton("🛠 God Mode", theme.surface2) { ForeColor = theme.textDim }.fit(28);
             godModeBtn.Click += (s, e) => onGodModeClicked();
 
             // Amber badge listing exactly what's waiting on a reboot / Explorer
             // restart after a run — click it for the full tweak list.
             _rebootBadge = new Label
             {
-                Font = theme.mono(7.5f, true), ForeColor = theme.warning, BackColor = Color.FromArgb(30, theme.warning),
+                Font = theme.mono(8.5f, true), ForeColor = theme.warning, BackColor = Color.FromArgb(30, theme.warning),
                 AutoSize = true, Padding = new Padding(Dpi.S(6), Dpi.S(3), Dpi.S(6), Dpi.S(3)), Location = new Point(Dpi.S(16), Dpi.S(66)),
                 Cursor = Cursors.Hand, Visible = false
             };
@@ -90,10 +90,10 @@ namespace Win11Optimizer
                     MessageBox.Show(msg.TrimEnd(), "Pending Changes", MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
 
-            var exportBtn = new flatButton("↑ Export Profile", theme.surface2) { Size = new Size(Dpi.S(130), Dpi.S(36)) };
+            var exportBtn = new flatButton("↑ Export Profile", theme.surface2).fit(36);
             exportBtn.Click += (s, e) => tweakProfile.export(_tiles.Where(t => t.isChecked).Select(t => t.entry.tweakKey));
 
-            var importBtn = new flatButton("↓ Import Profile", theme.surface2) { Size = new Size(Dpi.S(130), Dpi.S(36)) };
+            var importBtn = new flatButton("↓ Import Profile", theme.surface2).fit(36);
             importBtn.Click += (s, e) =>
             {
                 var keys = tweakProfile.import();
@@ -106,16 +106,14 @@ namespace Win11Optimizer
 
             _bottomBar.SizeChanged += (s, e) =>
             {
-                int r = _bottomBar.Width - Dpi.S(16), y = Dpi.S(82);
-                _runBtn.Location     = new Point(r - Dpi.S(160), y);
-                clearBtn.Location    = new Point(r - Dpi.S(300), y);
-                _undoBtn.Location    = new Point(r - Dpi.S(460), y);
-                exportBtn.Location   = new Point(r - Dpi.S(606), y);
-                importBtn.Location   = new Point(r - Dpi.S(750), y);
-                logToggle.Location   = new Point(r - Dpi.S(76), Dpi.S(12));
-                explorerBtn.Location = new Point(r - Dpi.S(76) - Dpi.S(6) - explorerBtn.Width, Dpi.S(12));
-                godModeBtn.Location  = new Point(explorerBtn.Left - Dpi.S(6) - godModeBtn.Width, Dpi.S(12));
-                _previewBtn.Location = new Point(godModeBtn.Left - Dpi.S(6) - _previewBtn.Width, Dpi.S(12));
+                // Right to left, each button as wide as its text
+                void row(int y, params flatButton[] buttons)
+                {
+                    int r = _bottomBar.Width - Dpi.S(16);
+                    foreach (var b in buttons) { b.Location = new Point(r - b.Width, y); r = b.Left - Dpi.S(8); }
+                }
+                row(Dpi.S(84), _runBtn, clearBtn, _undoBtn, exportBtn, importBtn);
+                row(Dpi.S(12), logToggle, explorerBtn, godModeBtn, _previewBtn);
                 _progOuter.Width     = Math.Max(Dpi.S(160), _previewBtn.Left - Dpi.S(12) - _progOuter.Left);
             };
 
@@ -134,15 +132,15 @@ namespace Win11Optimizer
             _logBox = new darkRichTextBox
             {
                 BackColor = bg, ForeColor = theme.textDim, BorderStyle = BorderStyle.None, ReadOnly = true,
-                Font = theme.f("Consolas", 8.5f), Dock = DockStyle.Fill, ScrollBars = RichTextBoxScrollBars.Vertical
+                Font = theme.f("Consolas", 10f), Dock = DockStyle.Fill, ScrollBars = RichTextBoxScrollBars.Vertical
             };
-            _logPanel = new Panel { BackColor = bg, Visible = false, Height = Dpi.S(180) };
+            _logPanel = new Panel { BackColor = bg, Visible = false, Height = Dpi.S(200) };
 
-            var hdr = new Panel { Dock = DockStyle.Top, Height = Dpi.S(26), BackColor = theme.surface };
-            var closeBtn = new flatButton("✕", theme.surface) { Size = new Size(Dpi.S(24), Dpi.S(24)), Font = theme.ui(8f), ForeColor = theme.textSec };
+            var hdr = new Panel { Dock = DockStyle.Top, Height = Dpi.S(30), BackColor = theme.surface };
+            var closeBtn = new flatButton("✕", theme.surface) { Size = new Size(Dpi.S(26), Dpi.S(26)), Font = theme.ui(9f), ForeColor = theme.textSec };
             closeBtn.Click += (s, e) => { _logPanel.Visible = false; layoutAll(); };
-            hdr.SizeChanged += (s, e) => closeBtn.Location = new Point(hdr.Width - Dpi.S(26), Dpi.S(1));
-            hdr.Controls.AddRange(new Control[] { uiHelpers.lbl("// OUTPUT LOG", theme.mono(7.5f, true), theme.textSec, 10, 6), closeBtn });
+            hdr.SizeChanged += (s, e) => closeBtn.Location = new Point(hdr.Width - Dpi.S(28), Dpi.S(2));
+            hdr.Controls.AddRange(new Control[] { uiHelpers.lbl("// OUTPUT LOG", theme.mono(9f, true), theme.textSec, 10, 7), closeBtn });
 
             _logPanel.Controls.Add(_logBox);
             _logPanel.Controls.Add(hdr);

@@ -17,9 +17,9 @@ namespace Win11Optimizer
         private List<managedService> _services = new();
         private readonly List<managedServiceRow> _rows = new();
 
-        public servicesTab() : base("SERVICES", 150)
+        public servicesTab() : base("SERVICES")
         {
-            _scanBtn = ghost("↺ Rescan", 96, async (s, e) => await scanAsync());
+            _scanBtn = ghost("↺ Rescan", async (s, e) => await scanAsync());
             alignRight((_scanBtn, 0));
             inner.Controls.Add(_banner);
         }

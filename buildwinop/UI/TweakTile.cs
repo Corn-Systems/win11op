@@ -62,7 +62,7 @@ namespace Win11Optimizer
         public tweakTile(tweakEntry entry)
         {
             this.entry     = entry;
-            Size      = new Size(Dpi.S(230), Dpi.S(130));
+            Size      = new Size(Dpi.S(270), Dpi.S(156));
             BackColor = theme.card;
             Margin    = new Padding(Dpi.S(5));
             Cursor    = Cursors.Hand;
@@ -96,23 +96,23 @@ namespace Win11Optimizer
                 {
                     Color dot = _applied == appliedSource.detectedOnSystem ? theme.skyPurple : theme.success;
                     using var dotBr = new SolidBrush(dot);
-                    using var txtBr = new SolidBrush(Color.FromArgb(80, dot));
-                    g.FillEllipse(dotBr, Dpi.S(10), Height - Dpi.S(16), Dpi.S(6), Dpi.S(6));
-                    g.DrawString("applied", theme.mono(6.5f), txtBr, Dpi.S(20), Height - Dpi.S(18));
+                    using var txtBr = new SolidBrush(Color.FromArgb(200, dot));
+                    g.FillEllipse(dotBr, Dpi.S(10), Height - Dpi.S(15), Dpi.S(6), Dpi.S(6));
+                    g.DrawString("applied", theme.mono(8f), txtBr, Dpi.S(20), Height - Dpi.S(20));
                 }
 
                 if (_statusText.Length > 0)
                 {
                     using var sb = new SolidBrush(_statusColor);
-                    g.DrawString(_statusText, theme.mono(7f), sb, Dpi.S(12), Height - Dpi.S(18));
+                    g.DrawString(_statusText, theme.mono(8f), sb, Dpi.S(10), Height - Dpi.S(20));
                 }
 
                 if (unavailableReason != null)
                 {
                     using var sb  = new SolidBrush(theme.warning);
                     using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
-                    g.DrawString("⛔ " + unavailableReason, theme.mono(6.5f), sb,
-                                 new RectangleF(Dpi.S(10), Height - Dpi.S(18), Width - Dpi.S(16), Dpi.S(14)), fmt);
+                    g.DrawString("⛔ " + unavailableReason, theme.mono(8f), sb,
+                                 new RectangleF(Dpi.S(10), Height - Dpi.S(20), Width - Dpi.S(16), Dpi.S(17)), fmt);
                 }
             };
 
@@ -120,26 +120,27 @@ namespace Win11Optimizer
             {
                 new Label
                 {
-                    Text = entry.icon, Font = theme.f("Segoe UI Emoji", 18f), BackColor = Color.Transparent,
-                    Size = new Size(Dpi.S(40), Dpi.S(40)), Location = new Point(Dpi.S(8), Dpi.S(8)),
+                    Text = entry.icon, Font = theme.f(theme.emojiFont, 20f), BackColor = Color.Transparent,
+                    Size = new Size(Dpi.S(44), Dpi.S(44)), Location = new Point(Dpi.S(6), Dpi.S(8)),
                     TextAlign = ContentAlignment.MiddleCenter
                 },
                 new Label
                 {
-                    Text = entry.name, Font = theme.mono(7.5f, true), ForeColor = theme.textPri, BackColor = Color.Transparent,
-                    Size = new Size(Dpi.S(170), Dpi.S(40)), Location = new Point(Dpi.S(54), Dpi.S(8)),
+                    Text = entry.name, Font = theme.mono(10f, true), ForeColor = theme.textPri, BackColor = Color.Transparent,
+                    Size = new Size(Dpi.S(194), Dpi.S(48)), Location = new Point(Dpi.S(52), Dpi.S(6)), TextAlign = ContentAlignment.MiddleLeft,
                     AutoEllipsis = true, UseMnemonic = false
                 },
                 new Label
                 {
-                    Text = entry.description, Font = theme.ui(7.5f), ForeColor = theme.textDim, BackColor = Color.Transparent,
-                    Size = new Size(Dpi.S(218), Dpi.S(38)), Location = new Point(Dpi.S(10), Dpi.S(74))
+                    Text = entry.description, Font = theme.ui(10f), ForeColor = theme.textDim, BackColor = Color.Transparent,
+                    Size = new Size(Dpi.S(256), Dpi.S(56)), Location = new Point(Dpi.S(7), Dpi.S(80)),
+                    AutoEllipsis = true, UseMnemonic = false
                 },
                 new Label
                 {
-                    Text = entry.isAdvanced ? "⚠ ADV" : entry.category.ToUpper(), Font = theme.mono(6.5f, true),
+                    Text = entry.isAdvanced ? "⚠ ADV" : entry.category.ToUpper(), Font = theme.mono(8f, true),
                     ForeColor = Color.FromArgb(180, ac), BackColor = Color.FromArgb(30, ac),
-                    AutoSize = true, Location = new Point(Dpi.S(10), Dpi.S(52)), Padding = new Padding(Dpi.S(3), Dpi.S(1), Dpi.S(3), Dpi.S(1))
+                    AutoSize = true, Location = new Point(Dpi.S(10), Dpi.S(57)), Padding = new Padding(Dpi.S(3), Dpi.S(1), Dpi.S(3), Dpi.S(1))
                 },
             });
 

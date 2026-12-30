@@ -11,20 +11,20 @@ namespace Win11Optimizer
     {
         private readonly flatButton _scanBtn, _removeBtn;
         private readonly Label _emptyLabel = uiHelpers.lbl("Click \"Scan Driver Store\" to look for removable driver packages.",
-                                                           theme.mono(9f), theme.textDim, 0, 56);
+                                                           theme.ui(10f), theme.textDim, 0, 56);
         private readonly Label _banner = uiHelpers.banner(
             "⚠  Removing a driver package is more disruptive than a registry tweak — packages currently in use are locked and can't be selected.",
             theme.warning);
         private List<driverPackage> _packages = new();
         private readonly List<driverPackageRow> _rows = new();
 
-        public driverCleanupTab() : base("DRIVER CLEANUP", 210)
+        public driverCleanupTab() : base("DRIVER CLEANUP")
         {
-            _scanBtn   = ghost("↺ Scan Driver Store", 150, async (s, e) => await scanAsync());
+            _scanBtn   = ghost("↺ Scan Driver Store", async (s, e) => await scanAsync());
             _removeBtn = primary("🗑 Remove Selected", theme.meteor, async (s, e) => await removeSelectedAsync());
             alignRight((_removeBtn, 6), (_scanBtn, 14),
-                       (ghost("✘ None", 66, (s, e) => setAllSelectable(false)), 6),
-                       (ghost("✔ Select Unused", 125, (s, e) => setAllSelectable(true)), 0));
+                       (ghost("✘ None", (s, e) => setAllSelectable(false)), 6),
+                       (ghost("✔ Select Unused", (s, e) => setAllSelectable(true)), 0));
 
             // Added straight to the stack — it used to sit in a default 200px-wide panel that clipped the text
             _emptyLabel.Visible = false;

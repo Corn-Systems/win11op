@@ -11,11 +11,11 @@ namespace Win11Optimizer
         private List<startupEntry> _entries = new();
         private readonly List<startupEntryRow> _rows = new();
 
-        public startupTab() : base("STARTUP MANAGER", 240)
+        public startupTab() : base("STARTUP MANAGER")
         {
-            alignRight((ghost("✘ Disable All", 100, (s, e) => setAll(false), theme.danger,  theme.mono(7.5f)), 6),
-                       (ghost("✔ Enable All",  96,  (s, e) => setAll(true),  theme.success, theme.mono(7.5f)), 6),
-                       (ghost("↺ Refresh",     84,  (s, e) => loadEntries()), 0));
+            alignRight((ghost("✘ Disable All", (s, e) => setAll(false), theme.danger), 6),
+                       (ghost("✔ Enable All", (s, e) => setAll(true),  theme.success), 6),
+                       (ghost("↺ Refresh", (s, e) => loadEntries()), 0));
         }
 
         // Reloads on every visit — entries change outside the app
@@ -29,7 +29,7 @@ namespace Win11Optimizer
 
             if (_entries.Count == 0)
             {
-                inner.Controls.Add(uiHelpers.lbl("No startup entries found.", theme.mono(9f), theme.textDim, 0, 20));
+                inner.Controls.Add(uiHelpers.lbl("No startup entries found.", theme.ui(10f), theme.textDim, 0, 20));
                 summary.Text = "No entries found";
                 return;
             }

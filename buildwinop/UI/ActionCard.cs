@@ -11,11 +11,11 @@ namespace Win11Optimizer
         private readonly Label     _title, _text;
         private readonly Control[] _buttons;
 
-        public actionCard(string title, string text, params Control[] buttons) : base(62)
+        public actionCard(string title, string text, params Control[] buttons) : base(70)
         {
             _buttons = buttons;
-            _title   = uiHelpers.lbl(title, theme.mono(9f, true), theme.textPri, 16, 12, 18);
-            _text    = uiHelpers.lbl(text, theme.ui(8.5f), theme.textDim, 16, 33, 18);
+            _title   = uiHelpers.lbl(title, theme.mono(10f, true), theme.textPri, 16, 13, 20);
+            _text    = uiHelpers.lbl(text, theme.ui(10f), theme.textDim, 16, 36, 20);
             Controls.AddRange(new Control[] { _title, _text });
             Controls.AddRange(buttons);
             layoutRow();

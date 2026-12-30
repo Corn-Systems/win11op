@@ -173,7 +173,7 @@ namespace Win11Optimizer
         private void buildControls()
         {
             MinimumSize = new Size(Dpi.S(1040), Dpi.S(620));   // narrower, Import Profile covers the restore point checkbox
-            Font        = theme.ui(9f);
+            Font        = theme.ui(10f);
 
             buildTopBar();
             buildSidebar();

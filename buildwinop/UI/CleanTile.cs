@@ -11,7 +11,7 @@ namespace Win11Optimizer
     // size, its risk and anything blocking it right now ("Close Chrome first").
     public class cleanTile : cardRow
     {
-        private readonly CheckBox _checkbox = new() { Size = new Size(Dpi.S(24), Dpi.S(24)), Location = new Point(Dpi.S(10), Dpi.S(19)), Cursor = Cursors.Hand };
+        private readonly CheckBox _checkbox = new() { Size = new Size(Dpi.S(24), Dpi.S(24)), Location = new Point(Dpi.S(10), Dpi.S(26)), Cursor = Cursors.Hand };
         private readonly Label    _nameLbl, _descLbl, _sizeBadge, _riskBadge, _noteBadge;
         private readonly Color    _riskColor;
 
@@ -21,13 +21,13 @@ namespace Win11Optimizer
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden), Browsable(false)]
         public bool isChecked { get => _checkbox.Checked; set => _checkbox.Checked = value; }
 
-        public cleanTile(cleanTarget t) : base(62)
+        public cleanTile(cleanTarget t) : base(76)
         {
             target     = t;
             _riskColor = riskColor(t.risk);
             _checkbox.CheckedChanged += (s, e) => onChanged();
-            _nameLbl   = uiHelpers.lbl(t.name, theme.mono(8.5f, true), theme.textPri, 46, 8, 18);
-            _descLbl   = uiHelpers.lbl(t.description, theme.ui(7.5f), theme.textDim, 46, 27, 30);
+            _nameLbl   = uiHelpers.lbl(t.name, theme.mono(10f, true), theme.textPri, 46, 9, 20);
+            _descLbl   = uiHelpers.lbl(t.description, theme.ui(10f), theme.textDim, 46, 31, 38);
             _sizeBadge = uiHelpers.badge("…", theme.accent);
             _riskBadge = uiHelpers.badge(riskText(t.risk), _riskColor);
             _noteBadge = uiHelpers.badge("", theme.warning);
@@ -74,8 +74,8 @@ namespace Win11Optimizer
         protected override void layoutRow()
         {
             int r = Width - Dpi.S(10);
-            place(r, _riskBadge, -12);
-            place(r, _sizeBadge, 12);
+            place(r, _riskBadge, -14);
+            place(r, _sizeBadge, 14);
             r -= Math.Max(_riskBadge.Width, _sizeBadge.Width) + Dpi.S(10);
             if (_noteBadge.Visible) r = place(r, _noteBadge) - Dpi.S(10);
             _nameLbl.Width = _descLbl.Width = Math.Max(Dpi.S(60), r - Dpi.S(46));

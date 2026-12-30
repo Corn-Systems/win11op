@@ -9,16 +9,18 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### ✨ Added
 - **⚙ Settings**, top right. Holds the two online options, a **Check Now** button for updates and the privacy policy. Choices are saved in `Data\settings.json`.
-- **Start-up questions.** The first launch shows the privacy policy (a placeholder for now) and asks two things: whether the app may check online for updates, and whether to use Discord Rich Presence. Both are off until you turn them on.
-- **Discord Rich Presence** (optional). Shows Win11 Optimizer, its version and how long it's been open. It talks only to the Discord app on your PC and never sends your tweaks or PC details. It stays inactive until the app has a Discord application ID.
+- **Start-up questions.** The first launch shows the Corn Systems privacy policy and asks two things: whether the app may check online for updates, and whether to use Discord Rich Presence. Both are off until you turn them on.
+- **Discord Rich Presence** (optional). Shows Win11 Optimizer, its version and how long it's been open. It talks only to the Discord app on your PC and never sends your tweaks or PC details.
 - **CLI:** exit code `5` when Win11 Optimizer is already running.
 
 ### 🔄 Changed
+- **Bigger, easier to read text** in every tab, dialog and button, with boxes and rows resized to match. Disabled buttons are readable too.
 - **New colours**, matching the website and the other Corn Systems apps, with themed scrollbars instead of the grey Windows ones.
 - Under the hood: the code is split into `Core/` and `UI/` with one class per file, and each registry tweak is defined once in `Core/RegistryTweaks.cs` for both applying and detecting it.
 - **The update check now needs your permission.** It used to contact GitHub at every launch without asking.
 
 ### 🐛 Fixed
+- `crash.log` and `cli_run.log` are now deleted after 14 days like the other logs. They used to be kept forever.
 - 1.6.1 was built with version number 1.6.0, so it kept reporting an update that was already installed.
 - **A failed Undo step threw away the original value.** If a power setting, DNS server, firewall rule or adapter setting couldn't be put back, its backup was deleted anyway. It's now kept so you can try again, and the tweak stays marked as applied.
 - **Undoing Disable SMBv1** did nothing and reported success. It now turns back on what was on before.

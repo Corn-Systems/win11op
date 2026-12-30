@@ -22,19 +22,22 @@ namespace Win11Optimizer
                 e.Graphics.FillRectangle(bar, 0, 0, Dpi.S(3), _topBar.Height);
             };
 
-            _adminBadge = uiHelpers.lbl("⚠  Not running as Administrator — some tweaks may fail", theme.mono(7.5f), theme.warning, 18, 44);
+            _adminBadge = uiHelpers.lbl("⚠  Not running as Administrator — some tweaks may fail", theme.mono(8f), theme.warning, 18, 45);
 
-            var ghLink = new flatButton("⭐  GITHUB ↗", theme.accent) { Size = new Size(Dpi.S(115), Dpi.S(30)), Font = theme.mono(7.5f, true) };
+            // Sized to the text so it always fits on one line; too narrow, and a button wraps its icon onto a line of its own
+            flatButton topButton(string text, Color back) => new flatButton(text, back) { Font = theme.mono(9f, true) }.fit(34);
+
+            var ghLink = topButton("⭐ GITHUB ↗", theme.accent);
             ghLink.Click += (s, e) => proc.open(appInfo.repoUrl);
 
             // Settings has its own page like the sidebar tabs, but lives up here
-            _settingsBtn = new flatButton("⚙  SETTINGS", theme.surface2) { Size = new Size(Dpi.S(110), Dpi.S(30)), Font = theme.mono(7.5f, true) };
+            _settingsBtn = topButton("⚙ SETTINGS", theme.surface2);
             _settingsBtn.Click += (s, e) => openCategory(settingsKey);
 
             // Shown only when an update check finds a newer release
             _updateBadge = new Label
             {
-                Font = theme.mono(7.5f, true), ForeColor = theme.accent, BackColor = Color.FromArgb(30, theme.accent),
+                Font = theme.mono(9f, true), ForeColor = theme.accent, BackColor = Color.FromArgb(30, theme.accent),
                 AutoSize = true, Padding = new Padding(Dpi.S(6), Dpi.S(4), Dpi.S(6), Dpi.S(4)), Cursor = Cursors.Hand, Visible = false
             };
             _updateBadge.Click += (s, e) => proc.open(appInfo.repoUrl + "/releases/latest");
@@ -42,7 +45,7 @@ namespace Win11Optimizer
             // Shown when tweaks the app applied are no longer in effect (a Windows update put defaults back)
             _driftBadge = new Label
             {
-                Font = theme.mono(7.5f, true), ForeColor = theme.warning, BackColor = Color.FromArgb(30, theme.warning),
+                Font = theme.mono(9f, true), ForeColor = theme.warning, BackColor = Color.FromArgb(30, theme.warning),
                 AutoSize = true, Padding = new Padding(Dpi.S(6), Dpi.S(4), Dpi.S(6), Dpi.S(4)), Cursor = Cursors.Hand, Visible = false,
                 UseMnemonic = false
             };
@@ -55,8 +58,8 @@ namespace Win11Optimizer
 
             _topBar.Controls.AddRange(new Control[]
             {
-                uiHelpers.lbl("CORN_SYSTEMS", theme.mono(7f, true), theme.accent, 18, 10),   // website nav-logo style
-                uiHelpers.lbl("WIN11 OPTIMIZER  ⚡", theme.mono(9f, true), theme.textPri, 18, 30),
+                uiHelpers.lbl("CORN_SYSTEMS", theme.mono(8.5f, true), theme.accent, 18, 8),   // website nav-logo style
+                uiHelpers.lbl("WIN11 OPTIMIZER  ⚡", theme.mono(11f, true), theme.textPri, 18, 25),
                 _adminBadge, _updateBadge, _driftBadge, ghLink, _settingsBtn
             });
         }

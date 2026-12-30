@@ -45,6 +45,7 @@ namespace Win11Optimizer
                 // After the single-instance check, so a second launch can't race the first one's move
                 appPaths.migrateLegacyFiles();   // also creates Data\
 
+                sessionLog.pruneOld();
                 winVersion.detect();
                 changeLog.load();
                 appliedState.load();

@@ -15,13 +15,13 @@ namespace Win11Optimizer
         public startupEntry entry { get; }
         public event EventHandler<startupEntry> toggleRequested, deleteRequested;
 
-        public startupEntryRow(startupEntry entry) : base(66)
+        public startupEntryRow(startupEntry entry) : base(84)
         {
             this.entry = entry;
 
             _toggle = new CheckBox
             {
-                Checked = entry.isEnabled, Size = new Size(Dpi.S(44), Dpi.S(44)), Location = new Point(Dpi.S(10), Dpi.S(11)),
+                Checked = entry.isEnabled, Size = new Size(Dpi.S(44), Dpi.S(44)), Location = new Point(Dpi.S(10), Dpi.S(20)),
                 FlatStyle = FlatStyle.Flat, Appearance = Appearance.Button, TextAlign = ContentAlignment.MiddleCenter,
                 Font = theme.f("Segoe UI Emoji", 14f), Cursor = Cursors.Hand, BackColor = Color.Transparent
             };
@@ -36,9 +36,9 @@ namespace Win11Optimizer
                 if (!_syncing) toggleRequested?.Invoke(this, this.entry);
             };
 
-            _nameLbl = uiHelpers.lbl(entry.name, theme.mono(8.5f, true), theme.textPri, 60, 10, 20);
-            _pubLbl  = uiHelpers.lbl(entry.publisher, theme.ui(8f), theme.textDim, 60, 30, 16);
-            _cmdLbl  = uiHelpers.lbl(entry.command, theme.f("Consolas", 7f), theme.textSec, 60, 47, 14);
+            _nameLbl = uiHelpers.lbl(entry.name, theme.mono(10f, true), theme.textPri, 60, 9, 20);
+            _pubLbl  = uiHelpers.lbl(entry.publisher, theme.ui(10f), theme.textDim, 60, 31, 20);
+            _cmdLbl  = uiHelpers.lbl(entry.command, theme.f("Consolas", 9f), theme.textSec, 60, 55, 18);
 
             Color src = entry.source switch
             {
@@ -58,6 +58,15 @@ namespace Win11Optimizer
             _deleteBtn.FlatAppearance.BorderSize         = 0;
             _deleteBtn.FlatAppearance.MouseOverBackColor = Color.FromArgb(40, theme.danger);
             _deleteBtn.Click += (s, e) => deleteRequested?.Invoke(this, this.entry);
+
+            if (string.IsNullOrWhiteSpace(entry.publisher))
+            {
+                // No publisher line, so close the gap it would leave
+                _pubLbl.Visible = false;
+                _cmdLbl.Top     = Dpi.S(34);
+                Height          = Dpi.S(64);
+                _toggle.Top     = Dpi.S(10);
+            }
 
             Controls.AddRange(new Control[] { _toggle, _nameLbl, _pubLbl, _cmdLbl, _sourceBadge, _impactBadge, _deleteBtn });
             refreshState();

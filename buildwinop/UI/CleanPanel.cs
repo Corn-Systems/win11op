@@ -27,18 +27,18 @@ namespace Win11Optimizer
         public event Action<string, Color> statusChanged;
         public event Action<int, int>      progressChanged;
 
-        public cleanPanel() : base("CLEAN", 110)
+        public cleanPanel() : base("CLEAN")
         {
             cleanSetup.init();
-            _scanBtn  = ghost("↺ Scan", 84, async (s, e) => await scanAsync());
+            _scanBtn  = ghost("↺ Scan", async (s, e) => await scanAsync());
             _cleanBtn = primary("🧹 Clean Selected", theme.accent, async (s, e) => await cleanSelectedAsync());
             alignRight((_cleanBtn, 6), (_scanBtn, 14),
-                       (ghost("✘ None", 66, (s, e) => setAllRows(false)), 6),
-                       (ghost("✔ All",  60, (s, e) => setAllRows(true)),  0));
+                       (ghost("✘ None", (s, e) => setAllRows(false)), 6),
+                       (ghost("✔ All", (s, e) => setAllRows(true)),  0));
 
             // Holding area card, above the item list. Honest about the trade-off: held files are
             // restorable, but they still take up space until they're purged.
-            _holdCard = new Panel { BackColor = theme.card, Height = Dpi.S(72) };
+            _holdCard = new Panel { BackColor = theme.card, Height = Dpi.S(92) };
             _holdCard.Paint += (s, e) =>
             {
                 using var pen = new Pen(theme.border);
@@ -46,29 +46,29 @@ namespace Win11Optimizer
                 using var br = new SolidBrush(theme.accent);
                 e.Graphics.FillRectangle(br, 0, 0, Dpi.S(3), _holdCard.Height);
             };
-            _holdText = uiHelpers.lbl("", theme.mono(7.5f), theme.textDim, 14, 28, 16);
+            _holdText = uiHelpers.lbl("", theme.ui(10f), theme.textDim, 14, 33, 20);
             _holdChk  = new CheckBox
             {
                 Text = $"Hold cleaned files for {cleanSetup.holdDays} days so they can be restored",
                 Checked = true, AutoSize = true, ForeColor = theme.textDim, BackColor = Color.Transparent,
-                Font = theme.ui(7.5f), FlatStyle = FlatStyle.Flat, Location = new Point(Dpi.S(14), Dpi.S(47)), Cursor = Cursors.Hand,
+                Font = theme.ui(10f), FlatStyle = FlatStyle.Flat, Location = new Point(Dpi.S(14), Dpi.S(60)), Cursor = Cursors.Hand,
             };
             _holdChk.FlatAppearance.BorderColor        = theme.border;
             _holdChk.FlatAppearance.CheckedBackColor   = theme.accent;
             _holdChk.FlatAppearance.MouseOverBackColor = theme.surface;
             _holdChk.CheckedChanged += (s, e) => updateSummary();
-            _restoreBtn = ghost("↩ Restore All", 110, async (s, e) => await restoreAsync());
-            _purgeBtn   = ghost("🗑 Purge Now", 104, async (s, e) => await purgeAsync(), theme.danger);
+            _restoreBtn = ghost("↩ Restore All", async (s, e) => await restoreAsync());
+            _purgeBtn   = ghost("🗑 Purge Now", async (s, e) => await purgeAsync(), theme.danger);
             _restoreBtn.Enabled = _purgeBtn.Enabled = false;
             _holdCard.Controls.AddRange(new Control[]
             {
-                uiHelpers.lbl("♻  HOLDING AREA", theme.mono(8f, true), theme.accent, 14, 9), _holdText, _holdChk, _restoreBtn, _purgeBtn,
+                uiHelpers.lbl("♻  HOLDING AREA", theme.mono(10f, true), theme.accent, 14, 10), _holdText, _holdChk, _restoreBtn, _purgeBtn,
             });
             _holdCard.SizeChanged += (s, e) =>
             {
                 int r = _holdCard.Width - Dpi.S(12);
-                _purgeBtn.Location   = new Point(r - _purgeBtn.Width, Dpi.S(22));
-                _restoreBtn.Location = new Point(_purgeBtn.Left - Dpi.S(6) - _restoreBtn.Width, Dpi.S(22));
+                _purgeBtn.Location   = new Point(r - _purgeBtn.Width, Dpi.S(30));
+                _restoreBtn.Location = new Point(_purgeBtn.Left - Dpi.S(6) - _restoreBtn.Width, Dpi.S(30));
                 _holdText.Width      = Math.Max(Dpi.S(80), _restoreBtn.Left - Dpi.S(12) - _holdText.Left);
             };
             inner.Controls.Add(_holdCard);

@@ -70,11 +70,9 @@ If the restore point can't be made, the run stops and asks what to do. Usually t
 The app asks before it goes online. If you allow it, it checks GitHub Releases at launch, and a gold badge in the top bar links to a newer version. **⚙ Settings → Check Now** checks once whenever you want. It never downloads anything on its own and doesn't nag.
 
 ### Settings and privacy
-The first launch shows the privacy policy and asks two questions: check online for updates, and use Discord Rich Presence. Both are off until you turn them on, and you can change them later in **⚙ Settings**, top right.
+The first launch shows the [Corn Systems privacy policy](buildwinop/Core/PrivacyPolicy.cs) and asks two questions: check online for updates, and use Discord Rich Presence. Both are off until you turn them on, and you can change them later in **⚙ Settings**, top right.
 
 Discord Rich Presence shows Win11 Optimizer, its version and how long it's been open on your Discord profile. The app only talks to the Discord app on your PC, and never sends your tweaks or PC details.
-
-> The privacy policy is a placeholder (`buildwinop/Core/PrivacyPolicy.cs`), and Discord Rich Presence stays inactive until a Discord application ID is set in `buildwinop/Core/DiscordPresence.cs`.
 
 ### Reboot tracking
 Each tweak knows what it needs to take effect: nothing, an Explorer restart, signing out or a full reboot. After a run (or an Undo), an amber badge in the bottom bar shows what's waiting on what (click it for the list). You're only asked for the strongest one that's needed, because a reboot also signs you out and signing out also restarts Explorer. Per-user settings like visual effects, menu delay, mouse acceleration and shutdown timeouts take effect when you sign in again. Shell tweaks just need the **⟳ Restart Explorer** button.

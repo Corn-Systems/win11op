@@ -22,16 +22,16 @@ namespace Win11Optimizer
             };
             var clearBtn = new flatButton("Clear History", theme.danger)
             {
-                Size = new Size(Dpi.S(120), Dpi.S(28)), Location = new Point(w - Dpi.S(124), Dpi.S(8)),
                 Anchor = AnchorStyles.Right | AnchorStyles.Top
-            };
+            }.fit(32);
+            clearBtn.Location = new Point(w - clearBtn.Width, Dpi.S(6));
             clearBtn.Click += (s, e) =>
             {
                 if (MessageBox.Show("Clear all run history?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 changeLog.clear();
                 BeginInvoke(new Action(buildHistoryContent));   // rebuilding disposes this button — let its click finish first
             };
-            topRow.Controls.AddRange(new Control[] { uiHelpers.lbl("// RUN HISTORY", theme.ui(9f, true), theme.textSec, 0, 13), clearBtn });
+            topRow.Controls.AddRange(new Control[] { uiHelpers.lbl("// RUN HISTORY", theme.mono(11f, true), theme.textPri, 0, 13), clearBtn });
             _histPanel.Controls.Add(topRow);
 
             int y = Dpi.S(60);
@@ -42,7 +42,7 @@ namespace Win11Optimizer
             {
                 var card = new Panel
                 {
-                    Bounds = new Rectangle(pad, y, w, Dpi.S(86)), BackColor = theme.surface
+                    Bounds = new Rectangle(pad, y, w, Dpi.S(98)), BackColor = theme.surface
                 };
                 card.Paint += (s, e) =>
                 {
@@ -55,21 +55,21 @@ namespace Win11Optimizer
                 string stats = $"✔ {entry.passed} succeeded   ✘ {entry.failed} failed" + (entry.restorePoint ? "   🛡 Restore Point" : "");
                 card.Controls.AddRange(new Control[]
                 {
-                    uiHelpers.lbl(entry.timestamp,                   theme.ui(9f, true), theme.accent,   14, 10),
-                    uiHelpers.lbl(entry.windowsVer,                  theme.ui(8.5f),     theme.textSec, 14, 28),
-                    uiHelpers.lbl($"Categories: {entry.categories}", theme.ui(9f),       theme.textPri, 14, 46),
-                    uiHelpers.lbl(stats, theme.ui(9f, true), entry.failed == 0 ? theme.success : theme.warning, 14, 64),
+                    uiHelpers.lbl(entry.timestamp,                   theme.ui(10f, true), theme.accent,   14, 10),
+                    uiHelpers.lbl(entry.windowsVer,                  theme.ui(10f),       theme.textDim,  14, 30),
+                    uiHelpers.lbl($"Categories: {entry.categories}", theme.ui(10f),       theme.textPri,  14, 50),
+                    uiHelpers.lbl(stats, theme.ui(10f, true), entry.failed == 0 ? theme.success : theme.warning, 14, 70),
                 });
 
                 var details = entry.details ?? new();   // null when hand-edited JSON drops the field
                 if (details.Count > 0)
                 {
                     var dl = uiHelpers.lbl(string.Join("  ·  ", details.Take(8)) + (details.Count > 8 ? $"  … +{details.Count - 8} more" : ""),
-                                           theme.f("Consolas", 7.5f), theme.textSec, 14, 82, 30);
+                                           theme.f("Consolas", 9f), theme.textSec, 14, 94, 34);
                     dl.Width  = card.Width - Dpi.S(30);
                     dl.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
                     card.Controls.Add(dl);
-                    card.Height = Dpi.S(118);
+                    card.Height = Dpi.S(134);
                 }
 
                 _histPanel.Controls.Add(card);

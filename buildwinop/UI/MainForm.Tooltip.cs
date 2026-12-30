@@ -14,16 +14,16 @@ namespace Win11Optimizer
         {
             _ttTitle = new Label
             {
-                Font = theme.f("Segoe UI Semibold", 9f), ForeColor = theme.textPri, BackColor = Color.Transparent,
-                Location = new Point(Dpi.S(20), Dpi.S(10)), Size = new Size(Dpi.S(268), Dpi.S(18)),
+                Font = theme.f("Segoe UI Semibold", 11f), ForeColor = theme.textPri, BackColor = Color.Transparent,
+                Location = new Point(Dpi.S(16), Dpi.S(10)), Size = new Size(Dpi.S(332), Dpi.S(22)),
                 UseMnemonic = false   // "Inking & Typing" etc. — the & was being eaten as a mnemonic
             };
             _ttWhat = new Label
             {
-                Font = theme.f("Consolas", 7.5f), ForeColor = theme.textSec, BackColor = Color.Transparent,
-                Location = new Point(Dpi.S(20), Dpi.S(32)), Size = new Size(Dpi.S(268), Dpi.S(120)), UseMnemonic = false
+                Font = theme.f("Consolas", 9.5f), ForeColor = theme.textDim, BackColor = Color.Transparent,
+                Location = new Point(Dpi.S(16), Dpi.S(38)), Size = new Size(Dpi.S(332), Dpi.S(120)), UseMnemonic = false
             };
-            _tooltip = new Panel { BackColor = theme.surface2, Size = new Size(Dpi.S(300), 0), Visible = false };
+            _tooltip = new Panel { BackColor = theme.surface2, Size = new Size(Dpi.S(360), 0), Visible = false };
             _tooltip.Paint += (s, e) =>
             {
                 using var pen = new Pen(Color.FromArgb(80, theme.accent), 1f);
@@ -81,7 +81,8 @@ namespace Win11Optimizer
             }
             using (var g = _ttWhat.CreateGraphics())
                 _ttWhat.Height = Math.Max((int)g.MeasureString(_ttWhat.Text, _ttWhat.Font, _ttWhat.Width).Height + Dpi.S(8), Dpi.S(30));
-            _tooltip.Height = _ttWhat.Bottom + Dpi.S(16);
+            _tooltip.Height = _ttWhat.Bottom + Dpi.S(12);
+            _tooltip.Invalidate();   // or the old bottom border stays behind as a line across the text
 
             // Right of the tile, flipped left if it would overflow; clamped above the bottom bar,
             // and below the top bar (a tall tooltip on a short window used to go off the top)

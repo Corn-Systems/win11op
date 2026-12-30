@@ -90,7 +90,7 @@ namespace Win11Optimizer
             _clearSearchBtn = new flatButton("✕", theme.surface2)
             {
                 Size = new Size(Dpi.S(22), Dpi.S(22)), Location = new Point(Dpi.S(326), Dpi.S(11)),
-                Font = theme.ui(8f), ForeColor = theme.textSec, Visible = false
+                Font = theme.ui(9f), ForeColor = theme.textSec, Visible = false
             };
             _clearSearchBtn.Click += (s, e) => clearSearch();
 
@@ -117,15 +117,15 @@ namespace Win11Optimizer
             _searchBar.SizeChanged += (s, e) => fitPresets();
             presetStrip.Controls.Add(new Label
             {
-                Text = "PRESETS", Font = theme.mono(6.5f, true), ForeColor = theme.accent, BackColor = Color.Transparent,
-                AutoSize = true, Margin = new Padding(Dpi.S(8), Dpi.S(15), Dpi.S(4), 0)
+                Text = "PRESETS", Font = theme.mono(9f, true), ForeColor = theme.accent, BackColor = Color.Transparent,
+                AutoSize = true, Margin = new Padding(Dpi.S(8), Dpi.S(14), Dpi.S(4), 0)
             });
 
             flatButton makePreset(string label, string key, Color fg, Color bg, Color border, Color hover, int gap = 4)
             {
                 var b = new flatButton(label, bg)
                 {
-                    Size      = new Size(TextRenderer.MeasureText(label, theme.ui(8.5f)).Width + Dpi.S(20), Dpi.S(28)),
+                    Size      = new Size(TextRenderer.MeasureText(label, theme.ui(9.5f)).Width + Dpi.S(20), Dpi.S(30)),
                     Margin    = new Padding(0, Dpi.S(7), Dpi.S(gap), 0),
                     ForeColor = fg
                 };
@@ -136,7 +136,7 @@ namespace Win11Optimizer
             }
 
             // Laptop is three presets behind one button — a small menu picks the tier
-            var laptopMenu = new ContextMenuStrip { BackColor = theme.surface2, ForeColor = theme.textPri, ShowImageMargin = false, Font = theme.ui(8.5f) };
+            var laptopMenu = new ContextMenuStrip { BackColor = theme.surface2, ForeColor = theme.textPri, ShowImageMargin = false, Font = theme.ui(10f) };
             foreach (var (text, key) in new[]
             {
                 ("🔋  Light — invisible tweaks only",              "LaptopLight"),

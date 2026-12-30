@@ -42,8 +42,15 @@ namespace Win11Optimizer
             write($"[{tag}] {ex.GetType().Name}: {ex.Message}");
         }
 
+        // At every launch, so old logs go even when nothing new is being written
+        public static void pruneOld() { lock (_lock) { prune(); _pruned = true; } }
+
         private static void prune()
         {
+            // The privacy policy says logs go after 14 days, and that includes the two outside the logs folder
+            foreach (var f in new[] { appPaths.crashLog, appPaths.cliRunLog })
+                try { if (File.Exists(f) && File.GetLastWriteTime(f) < DateTime.Now.AddDays(-retentionDays)) File.Delete(f); }
+                catch { /* in use — next launch */ }
             try
             {
                 var cutoff = DateTime.Now.AddDays(-retentionDays);

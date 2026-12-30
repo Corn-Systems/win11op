@@ -16,13 +16,14 @@ namespace Win11Optimizer
 
         public event Action<string> updateFound;   // the newer version, so the main form can show its badge
 
-        public settingsTab() : base("SETTINGS", 130)
+        public settingsTab() : base("SETTINGS")
         {
+            summary.Text = "Changes are saved as you make them";
             _version = new actionCard("Win11 Optimizer v" + appInfo.version, "Checks GitHub once, whether or not the switch above is on.",
-                ghost("↺ Check Now", 110, async (s, e) => await checkNowAsync(), theme.textPri),
-                ghost("⬇ Releases ↗", 110, (s, e) => proc.open(appInfo.repoUrl + "/releases/latest"), theme.textPri));
+                ghost("↺ Check Now", async (s, e) => await checkNowAsync(), theme.textPri),
+                ghost("⬇ Releases ↗", (s, e) => proc.open(appInfo.repoUrl + "/releases/latest"), theme.textPri));
             _policy = new actionCard("Privacy policy", "What the app does and doesn't share.",
-                ghost("View", 80, (s, e) => reportDialog.show(FindForm(), "Privacy Policy", "// PRIVACY POLICY", privacyPolicy.text, ("close", "Close", true)), theme.textPri));
+                ghost("View", (s, e) => reportDialog.show(FindForm(), "Privacy Policy", "// PRIVACY POLICY", new policyBox(), ("close", "Close", true)), theme.textPri));
 
             _updates.changed += (s, e) =>
             {
@@ -78,6 +79,7 @@ namespace Win11Optimizer
                 _                           => ("", theme.textDim)
             };
             _discord.setNote(text, col);
+            reflow();   // the status line changes the card's height
         }
 
         private async Task checkNowAsync()

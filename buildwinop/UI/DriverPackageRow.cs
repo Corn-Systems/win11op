@@ -13,17 +13,17 @@ namespace Win11Optimizer
         public driverPackage package { get; }
         public bool isSelected => _checkbox.Checked;
 
-        public driverPackageRow(driverPackage pkg) : base(58)
+        public driverPackageRow(driverPackage pkg) : base(64)
         {
             package   = pkg;
             _checkbox = new CheckBox
             {
-                Size = new Size(Dpi.S(24), Dpi.S(24)), Location = new Point(Dpi.S(10), Dpi.S(17)),
+                Size = new Size(Dpi.S(24), Dpi.S(24)), Location = new Point(Dpi.S(10), Dpi.S(20)),
                 Enabled = !pkg.inUse, Cursor = pkg.inUse ? Cursors.No : Cursors.Hand
             };
             _checkbox.CheckedChanged += (s, e) => onChanged();
-            _nameLbl     = uiHelpers.lbl($"{pkg.originalName}  ({pkg.publishedName})", theme.mono(8.5f, true), pkg.inUse ? theme.textDim : theme.textPri, 46, 8, 18);
-            _providerLbl = uiHelpers.lbl($"{pkg.providerName}  ·  {pkg.className}  ·  v{pkg.version}  ·  {pkg.dateLabel}", theme.ui(7.5f), theme.textDim, 46, 28, 16);
+            _nameLbl     = uiHelpers.lbl($"{pkg.originalName}  ({pkg.publishedName})", theme.mono(10f, true), pkg.inUse ? theme.textDim : theme.textPri, 46, 10, 20);
+            _providerLbl = uiHelpers.lbl($"{pkg.providerName}  ·  {pkg.className}  ·  v{pkg.version}  ·  {pkg.dateLabel}", theme.ui(10f), theme.textDim, 46, 33, 20);
             _sizeBadge   = uiHelpers.badge(pkg.sizeLabel, theme.accent);
             _statusBadge = pkg.inUse ? uiHelpers.badge("🔒 In Use", theme.textDim) : uiHelpers.badge("Unused", theme.success);
             Controls.AddRange(new Control[] { _checkbox, _nameLbl, _providerLbl, _sizeBadge, _statusBadge });

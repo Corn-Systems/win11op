@@ -28,7 +28,7 @@ namespace Win11Optimizer
         public static Label makeBadge(string text, Color bg, Color fg) => new()
         {
             Text      = text,
-            Font      = theme.mono(6.5f),
+            Font      = theme.mono(8f),
             ForeColor = fg,
             BackColor = bg,
             AutoSize  = true,
@@ -38,7 +38,7 @@ namespace Win11Optimizer
         // Multi-line notice that wraps to the width it's given instead of running off the right edge.
         public static Label banner(string text, Color fg)
         {
-            var l = lbl(text, theme.mono(7.5f), fg, 0, 0);
+            var l = lbl(text, theme.ui(10f), fg, 0, 0);
             l.MaximumSize = new Size(Dpi.S(600), 0);
             return l;
         }

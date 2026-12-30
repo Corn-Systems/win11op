@@ -13,14 +13,14 @@ namespace Win11Optimizer
 
         public sectionHeader(string title, string emoji)
         {
-            Height    = Dpi.S(52);
+            Height    = Dpi.S(58);
             Margin    = new Padding(Dpi.S(5), Dpi.S(20), Dpi.S(5), Dpi.S(4));
             BackColor = Color.Transparent;
             Controls.AddRange(new Control[]
             {
                 // "01 — CATEGORY" monospace label, website style
-                uiHelpers.lbl($"{++_index:D2} — {title.ToUpper()}", theme.mono(7f, true), theme.accent, 6, 8),
-                uiHelpers.lbl($"{emoji}  {title}", theme.mono(9f, true), theme.textPri, 4, 24),
+                uiHelpers.lbl($"{++_index:D2} — {title.ToUpper()}", theme.mono(9f, true), theme.accent, 6, 7),
+                uiHelpers.lbl($"{emoji}  {title}", theme.mono(11f, true), theme.textPri, 4, 26),
             });
             uiHelpers.bottomBorder(this);
         }

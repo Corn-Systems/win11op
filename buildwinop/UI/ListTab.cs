@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using CornSystems;   // shared theme, Dpi, DarkTitleBar and CornScrollBar
@@ -12,7 +13,7 @@ namespace Win11Optimizer
     // Sizes passed to the helpers below (button widths, gaps, row heights) are logical 96-dpi pixels.
     public abstract class listTab : Panel
     {
-        protected readonly Panel toolbar  = new() { BackColor = theme.surface, Height = Dpi.S(54), Dock = DockStyle.Top };
+        protected readonly Panel toolbar  = new() { BackColor = theme.surface, Height = Dpi.S(62), Dock = DockStyle.Top };
         protected readonly Panel scroller = new()
         {
             BackColor = theme.bg, AutoScroll = true,
@@ -30,15 +31,16 @@ namespace Win11Optimizer
         public bool isChangingFiles => _changing > 0;
         public event EventHandler idle;   // the last in-flight job finished
 
-        protected listTab(string title, int summaryX)
+        protected listTab(string title)
         {
             SuspendLayout();   // no layout (and so no Reflow) until the subclass has built its controls
             BackColor = theme.bg;
             Dock      = DockStyle.Fill;
             Visible   = false;
             uiHelpers.bottomBorder(toolbar);
-            summary = uiHelpers.lbl("", theme.mono(7.5f), theme.textDim, summaryX, 18);
-            toolbar.Controls.AddRange(new Control[] { uiHelpers.lbl("// " + title, theme.mono(9.5f, true), theme.textPri, 16, 15), summary });
+            summary = uiHelpers.lbl("", theme.ui(9.5f), theme.textDim, 16, 34, 20);   // under the title, so long ones have room
+            toolbar.Controls.AddRange(new Control[] { uiHelpers.lbl("// " + title, theme.mono(11f, true), theme.textPri, 16, 10), summary });
+            toolbar.SizeChanged += (s, e) => summary.Width = Math.Max(Dpi.S(80), toolbar.Width - summary.Left * 2);   // alignRight narrows it to clear its buttons
             inner.Location = new Point(scroller.Padding.Left, scroller.Padding.Top);   // Padding only moves docked children, so rows sat flush against the sidebar
             scroller.Controls.Add(inner);
             _host = new CornScrollHost(scroller) { Dock = DockStyle.Fill };
@@ -66,17 +68,18 @@ namespace Win11Optimizer
         protected virtual void onFirstActivate() { }
         protected abstract void reflow();
 
-        protected static flatButton ghost(string text, int w, EventHandler click, Color? fg = null, Font font = null)
+        protected static flatButton ghost(string text, EventHandler click, Color? fg = null, Font font = null)
         {
-            var b = new flatButton(text, theme.surface2) { Size = new Size(Dpi.S(w), Dpi.S(28)), ForeColor = fg ?? theme.textSec };
+            var b = new flatButton(text, theme.surface2) { ForeColor = fg ?? theme.textDim };
             if (font != null) b.Font = font;
+            b.fit(32);
             b.Click += click;
             return b;
         }
 
         protected static flatButton primary(string text, Color bg, EventHandler click)
         {
-            var b = new flatButton(text, bg) { Size = new Size(Dpi.S(150), Dpi.S(28)), Font = theme.mono(7.5f, true) };
+            var b = new flatButton(text, bg) { Font = theme.mono(9f, true) }.fit(32);
             b.Click += click;
             return b;
         }
@@ -85,7 +88,11 @@ namespace Win11Optimizer
         protected void alignRight(params (Control c, int gap)[] buttons)
         {
             foreach (var (c, _) in buttons) toolbar.Controls.Add(c);
-            toolbar.SizeChanged += (s, e) => uiHelpers.layoutButtonsRightToLeft(toolbar, 13, buttons);
+            toolbar.SizeChanged += (s, e) =>
+            {
+                uiHelpers.layoutButtonsRightToLeft(toolbar, 15, buttons);
+                summary.Width = Math.Max(Dpi.S(80), buttons.Min(b => b.c.Left) - summary.Left - Dpi.S(12));
+            };
         }
 
         protected void fitInner() => inner.Width = Math.Max(Dpi.S(100), _host.Width - scroller.Padding.Horizontal);
@@ -108,8 +115,8 @@ namespace Win11Optimizer
         // "// TITLE" row above a group of cards
         protected static Panel groupHeader(string title)
         {
-            var hdr = new Panel { Height = Dpi.S(36), BackColor = Color.Transparent };
-            hdr.Controls.Add(uiHelpers.lbl($"// {title.ToUpper()}", theme.mono(7.5f, true), theme.accent, 0, 10));
+            var hdr = new Panel { Height = Dpi.S(40), BackColor = Color.Transparent };
+            hdr.Controls.Add(uiHelpers.lbl($"// {title.ToUpper()}", theme.mono(9f, true), theme.accent, 0, 13));
             uiHelpers.bottomBorder(hdr);
             return hdr;
         }
