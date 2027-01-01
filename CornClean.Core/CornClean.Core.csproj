@@ -14,7 +14,7 @@
     <RootNamespace>CornSystems.CornClean</RootNamespace>
     <Company>Corn Systems</Company>
     <Product>CornClean</Product>
-    <Copyright>Copyright © 2026 Connor J.</Copyright>
+    <Copyright>© 2026 Corn Systems</Copyright>
     <Version>0.1.1</Version>
     <Optimize>true</Optimize>
     <DebugType>none</DebugType>

@@ -92,6 +92,18 @@ namespace Win11Optimizer
             catch (Exception ex) { sessionLog.write("SERVICES READ " + name, ex); return serviceStartType.unknown; }
         }
 
+        // "Automatic (Delayed Start)" is a second value, which Windows keeps while a service is disabled.
+        // A plain "auto" would clear it.
+        private static bool isDelayedStart(string name)
+        {
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}");
+                return key?.GetValue("DelayedAutostart") is 1;
+            }
+            catch (Exception ex) { sessionLog.write("SERVICES READ " + name, ex); return false; }
+        }
+
         // ── TOGGLE ───────────────────────────────────────────────────────
         public static bool disable(managedService svc, out string error)
         {
@@ -120,7 +132,7 @@ namespace Win11Optimizer
                 lock (_lock) original = _originals.TryGetValue(svc.key, out int o) ? (serviceStartType)o : serviceStartType.manual;
                 string mode = original switch
                 {
-                    serviceStartType.automatic => "auto",
+                    serviceStartType.automatic => isDelayedStart(svc.key) ? "delayed-auto" : "auto",
                     serviceStartType.boot      => "boot",
                     serviceStartType.system    => "system",
                     _                          => "demand"

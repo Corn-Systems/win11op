@@ -118,6 +118,9 @@ namespace Win11Optimizer
         private  const string hostsMarkerEnd   = "# WIN11OPTIMIZER_TELEMETRY_BLOCK_END";
         internal static string hostsPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"drivers\etc\hosts");
 
+        // Byte for byte: read as UTF-8, a comment in another encoding would be written back damaged
+        private static string readHosts() => Encoding.Latin1.GetString(File.ReadAllBytes(hostsPath));
+
         private static string hostsBlock()
         {
             var sb = new StringBuilder().AppendLine().AppendLine(hostsMarkerStart);
@@ -131,7 +134,7 @@ namespace Win11Optimizer
         {
             try
             {
-                string content = File.Exists(hostsPath) ? File.ReadAllText(hostsPath) : "";
+                string content = File.Exists(hostsPath) ? readHosts() : "";
                 if (content.Contains(hostsBlock().Trim())) { report("Block telemetry hosts (already applied)"); return; }
                 bool replacing = content.Contains(hostsMarkerStart);
                 if (_dryRun)
@@ -152,7 +155,7 @@ namespace Win11Optimizer
             try
             {
                 if (!File.Exists(hostsPath)) return;
-                string content = File.ReadAllText(hostsPath);
+                string content = readHosts();
                 int start = content.IndexOf(hostsMarkerStart, StringComparison.Ordinal);
                 int end   = content.IndexOf(hostsMarkerEnd,   StringComparison.Ordinal);
                 if (start < 0 || end < start) return;
@@ -163,7 +166,7 @@ namespace Win11Optimizer
                 if (end < content.Length && content[end] == '\n') end++;
                 if (start >= 2 && content.Substring(start - 2, 2) == "\r\n") start -= 2;
                 else if (start >= 1 && content[start - 1] == '\n') start -= 1;
-                File.WriteAllText(hostsPath, content.Remove(start, end - start));
+                File.WriteAllBytes(hostsPath, Encoding.Latin1.GetBytes(content.Remove(start, end - start)));
                 if (!quiet) report("Removed telemetry hosts block");
             }
             catch (Exception ex)

@@ -6,18 +6,19 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
     <!-- Type names are camelCase project-wide, so one-word types (theme, proc, hardware…) trigger
-         CS8981 "lower-case type names may be reserved by the language". Deliberate. -->
-    <NoWarn>$(NoWarn);CS8981</NoWarn>
+         CS8981 "lower-case type names may be reserved by the language". Deliberate.
+         WFO0003: WinForms wants DPI via SetHighDpiMode only; it's declared in the manifest too. -->
+    <NoWarn>$(NoWarn);CS8981;WFO0003</NoWarn>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>Win11Optimizer</AssemblyName>
     <RootNamespace>Win11Optimizer</RootNamespace>
     <ApplicationManifest>App.manifest</ApplicationManifest>
     <Company>Corn Systems</Company>
     <Product>Win11 Optimizer</Product>
-    <Copyright>Copyright © 2026 Connor J.</Copyright>
+    <Copyright>© 2026 Corn Systems</Copyright>
     <!-- The only version number in the repo: AssemblyVersion / FileVersion derive from it, the app
          reads it at runtime and the installer reads it from the published exe. -->
-    <Version>1.7.0</Version>
+    <Version>1.7.1</Version>
 
     <!-- Single-file self-contained -->
     <PublishSingleFile>true</PublishSingleFile>

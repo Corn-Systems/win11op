@@ -9,6 +9,8 @@ namespace Win11Optimizer
     // Run history page
     public partial class mainForm
     {
+        private const int historyShown = 100;   // each card is several windows, so a long history would take seconds to open
+
         private void buildHistoryContent()
         {
             _histPanel.SuspendLayout();
@@ -38,7 +40,7 @@ namespace Win11Optimizer
             if (changeLog.entries.Count == 0)
                 _histPanel.Controls.Add(uiHelpers.lbl("No runs recorded yet. Apply some tweaks to start tracking history.", theme.ui(10f), theme.textSec, 20, 70));
 
-            foreach (var entry in changeLog.entries)
+            foreach (var entry in changeLog.entries.Take(historyShown))
             {
                 var card = new Panel
                 {
@@ -74,6 +76,12 @@ namespace Win11Optimizer
 
                 _histPanel.Controls.Add(card);
                 y += card.Height + Dpi.S(8);
+            }
+            if (changeLog.entries.Count > historyShown)
+            {
+                var more = uiHelpers.lbl($"Showing the last {historyShown} of {changeLog.entries.Count} runs.", theme.ui(10f), theme.textSec, 20, 0);
+                more.Top = y;
+                _histPanel.Controls.Add(more);
             }
             _histPanel.ResumeLayout(true);
         }

@@ -89,9 +89,8 @@ namespace Win11Optimizer
                 _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown preset")
             };
 
-            foreach (var t in _tiles) t.isChecked = p.pick(t.entry);
+            bulkSelect(t => p.pick(t.entry));
             setStatus("Preset applied: " + p.msg, p.col);
-            updateSelCount();
         }
     }
 }

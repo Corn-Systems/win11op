@@ -53,6 +53,7 @@ namespace Win11Optimizer
 
         private string _activeCategory = "All";
         private string _searchQuery    = "";
+        private bool   _bulkSelecting;
         // Field (not a local) so clearSearch can reset it — otherwise clearing after a
         // search wrote the placeholder text back as a real query and hid every tile.
         private bool _searchHasPlaceholder = true;
@@ -84,13 +85,14 @@ namespace Win11Optimizer
         }
 
         // Everything that asks something or goes online waits until the window is up: first the
-        // privacy policy and the two opt-ins, and only then whatever they allow.
+        // privacy policy and the two opt-ins, and only then whatever they allow. Closing that window
+        // instead of accepting closes the app.
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
             if (appSettings.needsWelcome)
             {
-                welcomeDialog.show(this);
+                if (!welcomeDialog.show(this)) { Close(); return; }
                 if (_activeCategory == settingsKey) _tabs[settingsKey].activate();
             }
             checkWhatsNew();

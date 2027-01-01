@@ -1,11 +1,14 @@
 @echo off
 setlocal EnableExtensions
 rem -------------------------------------------------------------------------
-rem build-release.cmd - builds the Win11 Optimizer release files into release\:
+rem build-release.cmd - builds the Win11 Optimizer release files into buildwinop\release\:
 rem   release\Win11Optimizer-Portable.exe
 rem   release\Win11Optimizer-Setup.exe
 rem   release\SHA256SUMS.txt
 rem Needs the .NET 10 SDK and Inno Setup 7. Double-click it, or run it from any folder.
+rem
+rem Every Corn Systems C# app has this same script, based on win11op's. Only the names and folders
+rem (and the versioned installer name) differ, so copy any other change to every repo.
 rem
 rem Code signing (optional, see docs\SIGNING.md). Set ONE of these before running:
 rem   SIGN_CERT_SHA1       thumbprint of a code-signing certificate in your certificate store
@@ -50,6 +53,7 @@ if not defined ISCC (
 
 echo.
 echo [3/4] Compiling the installer...
+if exist installer_output rmdir /s /q installer_output
 if defined SIGNING (
     rem Inno signs Setup.exe and the uninstaller it embeds; $q is Inno's quote, $f the file to sign
     "%ISCC%" /Q /DSIGN "/Ssigntool=$q%SIGNTOOL%$q %ISS_SIGN_ARGS% $f" Win11Optimizer.iss || goto :fail

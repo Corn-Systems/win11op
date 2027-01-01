@@ -5,6 +5,20 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [1.7.1] - Unreleased
+
+### 🔄 Changed
+- **The privacy policy has to be accepted** to use the app, as in Corn Downloader and CornWatch. Closing that window closes the app. The text is now the same as in the other apps, so you're asked once more after updating. It's also in the repo as `Corn_Systems_privacy_policy.pdf`.
+- **Faster:** searching lays out the tweaks once instead of once per tile, presets and Select All update the counter once, and History shows the last 100 runs.
+
+### 🐛 Fixed
+- **Restoring a service forgot "Delayed Start".** A service that was *Automatic (Delayed Start)* came back as plain *Automatic*.
+- Laptops whose battery status Windows reports as unknown were treated as desktops, so Recommended picked tweaks that cost battery life.
+- Block Telemetry Hosts could damage comments in the hosts file that aren't plain English text when it was updated or undone.
+- DPI scaling is now also declared in the app's manifest, as in the other Corn Systems apps.
+
+---
+
 ## [1.7.0] - 2026-12-30
 
 ### ✨ Added

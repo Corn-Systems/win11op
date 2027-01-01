@@ -14,7 +14,9 @@ namespace Win11Optimizer
     //   Disabled — the tweak exists but can't work here (no battery, S3 sleep instead of Modern Standby)
     public static class hardware
     {
-        public static bool  hasBattery    => !SystemInformation.PowerStatus.BatteryChargeStatus.HasFlag(BatteryChargeStatus.NoSystemBattery);
+        // Unknown is 255, every flag set, so it has to be tested before NoSystemBattery
+        public static bool  hasBattery    => SystemInformation.PowerStatus.BatteryChargeStatus is var s
+                                             && (s == BatteryChargeStatus.Unknown || !s.HasFlag(BatteryChargeStatus.NoSystemBattery));
         public static bool? modernStandby { get; private set; }
         public static bool? ambientLight  { get; private set; }
         public static bool? hybridGpu     { get; private set; }

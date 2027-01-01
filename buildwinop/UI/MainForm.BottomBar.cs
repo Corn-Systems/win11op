@@ -45,11 +45,7 @@ namespace Win11Optimizer
             var clearBtn = new flatButton("Clear Selection", theme.surface2).fit(36);
             // Every tile in the grid, not just the visible ones: Run also applies tiles a search is hiding,
             // and with a tab open none are visible, so this button did nothing there
-            clearBtn.Click += (s, e) =>
-            {
-                foreach (var t in _tiles) t.isChecked = false;
-                updateSelCount();
-            };
+            clearBtn.Click += (s, e) => bulkSelect(t => false);
 
             _runBtn = new flatButton(runText, theme.accent) { Font = theme.mono(10f, true) }.fit(36);
             _runBtn.Click += onRunClicked;

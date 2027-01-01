@@ -1,11 +1,11 @@
 namespace Win11Optimizer
 {
     // The Corn Systems privacy policy, the same one for every app. When the wording changes, update
-    // effectiveDate and raise `version` by one: everyone who already continued past an older version
+    // effectiveDate and raise `version` by one: everyone who already accepted an older version
     // is shown the start-up window again. policyBox draws it: "# " is a heading, "• Name:" is bold, "[words](url)" is a link.
-    public static class privacyPolicy
+    internal static class privacyPolicy
     {
-        public const int version = 2;
+        public const int version = 3;
 
         public const string effectiveDate = "12/30/2026";
 
@@ -29,7 +29,7 @@ namespace Win11Optimizer
 
             "# Discord status\n" +
             "Discord status is optional and off by default. If you turn it on, the app tells the Discord app on your computer which " +
-            "Corn Systems tool you're using, a short general status and when you started. Discord may show this to others on your profile and " +
+            "Corn Systems tool you're using, a short general status, when you started and, in some apps, a link to the Corn Systems website. Discord may show this to others on your profile and " +
             "handles it under its own [privacy policy](https://discord.com/privacy). Corn Systems doesn't receive or store it. " +
             "Turn it off any time in Settings.\n\n" +
 

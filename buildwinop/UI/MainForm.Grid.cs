@@ -87,7 +87,7 @@ namespace Win11Optimizer
             _searchBox.TextChanged += (s, e) =>
             {
                 if (_searchHasPlaceholder) return;
-                _searchQuery = _searchBox.Text.Trim().ToLower();
+                _searchQuery = _searchBox.Text.Trim();
                 _clearSearchBtn.Visible = _searchQuery.Length > 0;
                 applySearchFilter();
             };
@@ -173,13 +173,14 @@ namespace Win11Optimizer
 
         private bool matches(tweakEntry e) =>
             _searchQuery.Length == 0 ||
-            new[] { e.name, e.description, e.category, e.whatItChanges }.Any(f => f?.ToLower().Contains(_searchQuery) == true);
+            new[] { e.name, e.description, e.category, e.whatItChanges }.Any(f => f?.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) == true);
 
         // Hides non-matching tiles, and any section header left with no visible tile under it
         private void applySearchFilter()
         {
             sectionHeader header = null;
             bool headerHasHit = false;
+            _tileGrid.SuspendLayout();   // or every tile that changes lays out the whole grid again
             foreach (Control c in _tileGrid.Controls)
             {
                 if (c is sectionHeader hdr)
@@ -195,6 +196,7 @@ namespace Win11Optimizer
                 }
             }
             if (header != null) header.Visible = headerHasHit;
+            _tileGrid.ResumeLayout(true);
             updateSelCount();
         }
 
@@ -229,8 +231,7 @@ namespace Win11Optimizer
             showAllTweaks();
             clearSearch();
             var set = new HashSet<string>(keys, StringComparer.OrdinalIgnoreCase);
-            foreach (var t in _tiles) t.isChecked = set.Contains(t.entry.tweakKey);
-            updateSelCount();
+            bulkSelect(t => set.Contains(t.entry.tweakKey));
         }
 
         private void populateGrid(string filter)
@@ -304,16 +305,21 @@ namespace Win11Optimizer
             host.Content.PerformLayout();
         }
 
-        private void setAllInView(bool check)
+        private void setAllInView(bool check) => bulkSelect(t => t.Visible ? check : t.isChecked);
+
+        // Each tile change recounts everything and repaints the sidebar badges, so for many
+        // tiles at once hold that back and do it a single time at the end.
+        private void bulkSelect(Func<tweakTile, bool> check)
         {
-            _tileGrid.SuspendLayout();
-            foreach (var t in _tiles.Where(t => t.Visible)) t.isChecked = check;
-            _tileGrid.ResumeLayout(true);
+            _bulkSelecting = true;
+            try { foreach (var t in _tiles) t.isChecked = check(t); }
+            finally { _bulkSelecting = false; }
             updateSelCount();
         }
 
         private void updateSelCount()
         {
+            if (_bulkSelecting) return;
             // Run applies every checked tile in the view — including ones a search is
             // hiding — so the counter must count those too, and call them out.
             var selected = _tiles.Where(t => t.isChecked).ToList();

@@ -2,7 +2,7 @@
 
 An open-source Windows 11 optimizer written in C# and WinForms. Run it as Administrator on a fresh install (or an old one), pick the tweaks you want, and undo any of them later.
 
-**Version:** `1.7.0`  
+**Version:** `1.7.1`  
 **Platform:** Windows 11 (64-bit). Windows 10 still runs it, with the Windows 11-only tweaks greyed out  
 **Runtime:** Self-contained, so you don't need .NET installed  
 **License:** MIT
@@ -70,7 +70,7 @@ If the restore point can't be made, the run stops and asks what to do. Usually t
 The app asks before it goes online. If you allow it, it checks GitHub Releases at launch, and a gold badge in the top bar links to a newer version. **⚙ Settings → Check Now** checks once whenever you want. It never downloads anything on its own and doesn't nag.
 
 ### Settings and privacy
-The first launch shows the [Corn Systems privacy policy](buildwinop/Core/PrivacyPolicy.cs) and asks two questions: check online for updates, and use Discord Rich Presence. Both are off until you turn them on, and you can change them later in **⚙ Settings**, top right.
+The first launch shows the [Corn Systems privacy policy](Corn_Systems_privacy_policy.pdf), which has to be accepted to use the app, and asks two questions: check online for updates, and use Discord Rich Presence. Both are off until you turn them on, and you can change them later in **⚙ Settings**, top right.
 
 Discord Rich Presence shows Win11 Optimizer, its version and how long it's been open on your Discord profile. The app only talks to the Discord app on your PC, and never sends your tweaks or PC details.
 
