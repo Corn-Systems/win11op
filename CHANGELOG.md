@@ -5,7 +5,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-## [1.7.1] - Unreleased
+## [1.7.1] - 2026-12-31
 
 ### 🔄 Changed
 - **The privacy policy has to be accepted** to use the app, as in Corn Downloader and CornWatch. Closing that window closes the app. The text is now the same as in the other apps, so you're asked once more after updating. It's also in the repo as `Corn_Systems_privacy_policy.pdf`.
