@@ -46,10 +46,15 @@ namespace CornSystems
             _laying = true;
             try
             {
-                int native = Content.VerticalScroll.Visible
-                    ? SystemInformation.GetVerticalScrollBarWidthForDpi(Math.Max(96, DeviceDpi))
-                    : 0;
-                Content.SetBounds(0, 0, Width + native, Height);
+                // Resizing can make the native bar come or go, so fit the content again if it did:
+                // otherwise it stays too wide after the bar is gone, and everything in it sits off-centre.
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    int native = Content.VerticalScroll.Visible
+                        ? SystemInformation.GetVerticalScrollBarWidthForDpi(Math.Max(96, DeviceDpi))
+                        : 0;
+                    Content.SetBounds(0, 0, Width + native, Height);
+                }
                 Bar.SetBounds(Width - Bar.BarWidth, 0, Bar.BarWidth, Height);
                 Bar.Sync(force: true);
             }
